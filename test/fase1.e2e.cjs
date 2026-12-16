@@ -96,6 +96,32 @@ const check = (ok, what) => { console.log((ok ? 'PASA  ' : 'FALLA ') + what); if
     check(await has('Todavía no hay players'), 'quitar un player');
     await p.click('#logout');
     check(await has('Contraseña del staff'), 'cerrar sesión');
+    const B = U + '/esports/tracker';
+    const r = await fetch(B, { redirect: 'manual' });
+    check(r.status === 308 && new URL(r.headers.get('location')).pathname === '/esports/tracker/', '/esports/tracker redirige a la versión con diagonal');
+    check((await fetch(B + '/api/data')).status === 401, 'bajo /esports/tracker el API también pide sesión');
+    const bad = [];
+    p.on('response', res => { if (res.status() === 404) bad.push(res.url()); });
+    await p.goto(B + '/');
+    check(await has('Contraseña del staff'), 'el login carga bajo /esports/tracker/');
+    await p.fill('#password', 'prueba123'); await p.click('#login-form button');
+    check(await has('Agregar player') || await p.locator('#add').isVisible(), 'se puede entrar bajo /esports/tracker/');
+    const ck = (await p.context().cookies(B + '/')).find(c => c.name === 'session');
+    check(ck && ck.path === '/esports/tracker', 'la cookie de sesión no se manda al resto de la web');
+    check(await p.locator('#back').isVisible(), 'hay link de regreso a la web de eSports');
+    await p.fill('#url', 'https://www.start.gg/user/1a2b3c4d'); await p.click('#add button');
+    check(await has('PlayerSimulado'), 'se agrega un player bajo /esports/tracker/');
+    await p.selectOption('#edit select[name=main]', 'Greninja'); await p.click('#edit button');
+    await p.waitForTimeout(1500);
+    check(await p.locator('img[title="Greninja"]').first().evaluate(i => i.complete && i.naturalWidth === 96), 'se ve el icono del personaje');
+    const icons = require('fs').readdirSync(repo + '/public/assets/chars');
+    check(icons.length === 82, 'están los 82 iconos');
+    check(bad.length === 0, 'ningún archivo da 404' + (bad.length ? ': ' + bad.join(', ') : ''));
+    if (process.env.SHOTS) {
+      await p.waitForTimeout(5000);
+      await p.setViewportSize({ width: 1100, height: 640 });
+      await p.screenshot({ path: process.env.SHOTS + '/perfil.png' });
+    }
   } catch (e) { console.log('ERROR', e.message, log.slice(-1500)); failures++; }
   console.log('fallas:', failures); process.exitCode = failures ? 1 : 0;
   await br.close(); w.kill(); mock.close();

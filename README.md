@@ -9,15 +9,17 @@ Cloudflare Workers + D1, Hono y Tailwind.
 
 ## Publicar en Cloudflare
 
+Vive dentro de la web de KOA eSports, en **https://koa-hub.com/esports/tracker/**. Es un Worker aparte que toma esa ruta (ver `routes` en `wrangler.jsonc`); no hay que tocar el código de KOA-eSPORTS.
+
 ```bash
 npm install
-npx wrangler login
-npm run deploy                              # crea el Worker y la base D1
+npx wrangler login                          # con la cuenta de Cloudflare que tiene koa-hub.com
+npm run deploy                              # crea el Worker, la base D1 y la ruta
 npx wrangler secret put STAFF_PASSWORD      # la contraseña con la que entra el staff
 npx wrangler secret put STARTGG_TOKEN       # https://start.gg/admin/profile/developer
 ```
 
-Las tablas y las reglas iniciales se crean solas en la primera visita.
+Las tablas, el roster y las reglas iniciales se crean solos en la primera visita.
 
 ## Desarrollo local
 

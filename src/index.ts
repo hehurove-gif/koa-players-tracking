@@ -4,7 +4,10 @@ import { ensureSchema, getRulesets, saveResults } from "./db";
 import { merit, mexicoDate, multiplier, rulesFor, spr, type Rules } from "./scoring";
 import { fetchResults, findUser, parseUserSlug, type Fetcher } from "./startgg";
 
-type Env = { DB: D1Database; STAFF_PASSWORD?: string; STARTGG_TOKEN?: string; STARTGG_URL?: string };
+type Env = { DB: D1Database; ASSETS: Fetcher_; BASE_PATH?: string; STAFF_PASSWORD?: string; STARTGG_TOKEN?: string; STARTGG_URL?: string };
+type Fetcher_ = { fetch: (request: Request) => Promise<Response> };
+/** Ruta con la que se publica dentro de la web de KOA eSports. En workers.dev y en local también funciona en la raíz. */
+const BASE = "/esports/tracker";
 const fetcher = (env: Env): Fetcher => (url, init) => fetch(env.STARTGG_URL || url, init);
 const FULL_PAGES = 30;
 const SESSION_DAYS = 30;
@@ -44,11 +47,11 @@ app.post("/api/login", async (c) => {
   if (!same(await sign(secret, String(password ?? "")), await sign(secret, secret))) return fail(c, 401, "Contraseña incorrecta");
   const exp = String(Date.now() + SESSION_DAYS * 864e5);
   setCookie(c, "session", `${exp}.${await sign(secret, "session:" + exp)}`, {
-    httpOnly: true, secure: new URL(c.req.url).protocol === "https:", sameSite: "Strict", path: "/", maxAge: SESSION_DAYS * 86400,
+    httpOnly: true, secure: new URL(c.req.url).protocol === "https:", sameSite: "Strict", path: c.env.BASE_PATH || "/", maxAge: SESSION_DAYS * 86400,
   });
   return c.json({ ok: true });
 });
-app.post("/api/logout", (c) => { deleteCookie(c, "session", { path: "/" }); return c.json({ ok: true }); });
+app.post("/api/logout", (c) => { deleteCookie(c, "session", { path: c.env.BASE_PATH || "/" }); return c.json({ ok: true }); });
 
 app.use("/api/*", async (c, next) => {
   const secret = c.env.STAFF_PASSWORD;
@@ -155,7 +158,26 @@ app.put("/api/rules", async (c) => {
 });
 
 export default {
-  fetch: app.fetch,
+  async fetch(request: Request, env: Env, ctx: ExecutionContext) {
+    const url = new URL(request.url);
+    let base = "";
+    if (url.pathname === BASE || url.pathname.startsWith(BASE + "/")) {
+      // Sin la diagonal final, las rutas relativas de la página se resolverían contra /esports/.
+      if (url.pathname === BASE) { url.pathname = BASE + "/"; return Response.redirect(url.href, 308); }
+      base = BASE;
+      url.pathname = url.pathname.slice(BASE.length);
+    }
+    const inner = new Request(url, request);
+    if (url.pathname.startsWith("/api/")) return app.fetch(inner, { ...env, BASE_PATH: base }, ctx);
+    const res = await env.ASSETS.fetch(inner);
+    const location = res.headers.get("Location");
+    if (base && location?.startsWith("/") && !location.startsWith("//")) {
+      const headers = new Headers(res.headers);
+      headers.set("Location", base + location);
+      return new Response(res.body, { status: res.status, headers });
+    }
+    return res;
+  },
   // Cada hora refresca los 3 players que llevan más tiempo sin actualizarse.
   async scheduled(_event: ScheduledController, env: Env) {
     if (!env.STARTGG_TOKEN) return;

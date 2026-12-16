@@ -5,6 +5,11 @@ const LABEL = {
   muy_honesto: "Muy honesto", honesto: "Honesto", robon: "Robón", muy_robon: "Muy robón",
 };
 const GROUPS = { tier: "Tier", difficulty: "Dificultad", honesty: "Honestidad" };
+if (location.pathname.startsWith("/esports/")) $("#back").classList.remove("hidden");
+const ICONS = {"Steve":"steve","Sonic":"sonic","Snake":"snake","Mr. Game & Watch":"mr-game-watch","R.O.B.":"r-o-b","Min Min":"min-min","Kazuya":"kazuya","Diddy Kong":"diddy-kong","Aegis (Pyra / Mythra)":"pyra","Luigi":"luigi","Peach":"peach","Yoshi":"yoshi","Fox":"fox","Joker":"joker","Samus":"samus","Palutena":"palutena","Pikachu":"pikachu","Olimar":"olimar","Wario":"wario","Roy":"roy","Hero":"hero","Bayonetta":"bayonetta","Mario":"mario","Wolf":"wolf","Mii Brawler":"mii-brawler","Mega Man":"mega-man","Sora":"sora","Cloud":"cloud","Ryu":"ryu","Corrin":"corrin","Falco":"falco","Shulk":"shulk","Captain Falcon":"captain-falcon","Greninja":"greninja","Terry":"terry","Pokémon Trainer":"charizard","Lucina":"lucina","Ken":"ken","Zero Suit Samus":"zero-suit-samus","Pac-Man":"pac-man","Toon Link":"toon-link","Young Link":"young-link","Pit":"pit","Rosalina & Luma":"rosalina-luma","Ice Climbers":"ice-climbers","Donkey Kong":"donkey-kong","Pichu":"pichu","Inkling":"inkling","Ness":"ness","Sheik":"sheik","Byleth":"byleth","Meta Knight":"meta-knight","Sephiroth":"sephiroth","Duck Hunt":"duck-hunt","Isabelle":"isabelle","Mii Gunner":"mii-gunner","Lucas":"lucas","Wii Fit Trainer":"wii-fit-trainer","Robin":"robin","Ridley":"ridley","Banjo & Kazooie":"banjo-kazooie","Bowser Jr.":"bowser-jr","Lucario":"lucario","Jigglypuff":"jigglypuff","Chrom":"chrom","Link":"link","Bowser":"bowser","Incineroar":"incineroar","Kirby":"kirby","Piranha Plant":"piranha-plant","Mii Swordfighter":"mii-swordfighter","Mewtwo":"mewtwo","Zelda":"zelda","Marth":"marth","Dr. Mario":"dr-mario","Ike":"ike","King K. Rool":"king-k-rool","King Dedede":"king-dedede","Villager":"villager","Richter":"richter","Little Mac":"little-mac","Ganondorf":"ganondorf"};
+const icon = (name, size) => Object.hasOwn(ICONS, name ?? "")
+  ? `<img src="assets/chars/${ICONS[name]}.webp" alt="" title="${esc(name)}" width="96" height="96" loading="lazy" class="${size} shrink-0 object-contain">`
+  : `<span class="${size} shrink-0 rounded-full bg-zinc-800" aria-hidden="true"></span>`;
 let data = null;
 let minEntrants = 0;
 let filling = false;
@@ -38,7 +43,7 @@ function toast(msg) {
 }
 
 async function api(path, method = "GET", body) {
-  const res = await fetch("/api" + path, {
+  const res = await fetch("api" + path, {
     method, headers: body ? { "content-type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined,
   });
   const json = await res.json().catch(() => ({}));
@@ -76,7 +81,7 @@ function home() {
     const rs = data.results.filter((r) => r.player_id === p.id && counts(r));
     const s = avg(rs.map((r) => r.spr)), m = avg(rs.map((r) => r.merit));
     return `<a href="#/player/${p.id}" class="grid grid-cols-[1fr_auto_auto_auto] items-center gap-4 border-b border-zinc-800 py-3 hover:bg-zinc-900">
-      <span class="min-w-0"><span class="block truncate font-medium">${esc(p.tag)}</span><span class="text-xs text-zinc-500">${esc(p.main || "Sin main")}${isPending(p) ? " · historial pendiente" : ""}</span></span>
+      <span class="flex min-w-0 items-center gap-3">${icon(p.main, "size-10")}<span class="min-w-0"><span class="block truncate font-medium">${esc(p.tag)}</span><span class="block text-xs text-zinc-500">${esc(p.main || "Sin main")}${isPending(p) ? " · historial pendiente" : ""}</span></span></span>
       <span class="w-14 text-right text-sm text-zinc-400">${rs.length}</span>
       <span class="w-14 text-right tabular-nums ${tone(s)}">${fmt(s)}</span>
       <span class="w-14 text-right tabular-nums ${tone(m)}">${fmt(m)}</span></a>`;
@@ -96,8 +101,9 @@ function player(id) {
   const all = data.results.filter((r) => r.player_id === id), rs = all.filter(counts);
   const s = avg(rs.map((r) => r.spr)), m = avg(rs.map((r) => r.merit));
   const c = data.rules.characters[p.main];
-  return `<div class="flex flex-wrap items-baseline gap-x-4 gap-y-2">
-      <h1 class="text-2xl font-semibold">${esc(p.tag)}</h1>
+  return `<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+      ${icon(p.main, "size-16")}
+      <h1 class="text-3xl font-semibold">${esc(p.tag)}</h1>
       <a class="text-sm text-zinc-400 underline" target="_blank" rel="noopener" href="https://www.start.gg/${esc(p.slug)}">start.gg</a>
       ${p.supermajor_url ? `<a class="text-sm text-zinc-400 underline" target="_blank" rel="noopener" href="${esc(p.supermajor_url)}">SuperMajor</a>` : ""}
       <button class="btn2 ml-auto" id="sync" data-id="${id}">Actualizar</button>
@@ -115,7 +121,8 @@ function player(id) {
     ${c ? `<p class="mt-3 text-xs text-zinc-500">Tier ${esc(c.tier)}, ${esc(LABEL[c.difficulty])}, ${esc(LABEL[c.honesty])}. Flashiness ${esc(c.flash)}.</p>` : ""}
     <div class="mt-10 flex flex-wrap items-center justify-between gap-2"><h2 class="font-medium">Torneos</h2>${sizeFilter()}</div>
     ${all.length ? all.map((r) => `<div class="border-b border-zinc-800 py-4 ${counts(r) ? "" : "opacity-50"}" data-event="${esc(r.event_id)}">
-      <div class="flex items-start gap-4">
+      <div class="flex items-start gap-3 sm:gap-4">
+        ${icon(r.used_character, "size-12")}
         <div class="min-w-0 flex-1">
           <a class="font-medium hover:underline" target="_blank" rel="noopener" href="https://www.start.gg/${esc(r.event_slug)}">${esc(r.tournament)}</a>
           <p class="text-xs text-zinc-500">${esc(r.date)} · ${esc(r.event_name)} · ${r.entrants ?? "?"} entrants</p>
@@ -145,7 +152,7 @@ function rules() {
     <h2 class="mt-10 font-medium">Personajes</h2>
     <input id="search" class="mt-3 w-full sm:w-64" placeholder="Buscar personaje">
     <div class="mt-3">${Object.entries(data.rules.characters).map(([name, c]) => `<div class="grid grid-cols-2 items-center gap-2 border-b border-zinc-800 py-2 sm:grid-cols-[1fr_6rem_9rem_9rem]" data-character="${esc(name)}">
-      <span class="col-span-2 text-sm sm:col-span-1">${esc(name)} <span class="text-xs text-zinc-500">flash ${esc(c.flash)}</span></span>
+      <span class="col-span-2 flex items-center gap-2 text-sm sm:col-span-1">${icon(name, "size-8")}${esc(name)} <span class="text-xs text-zinc-500">flash ${esc(c.flash)}</span></span>
       ${select(name, "tier", c.tier)}${select(name, "difficulty", c.difficulty)}${select(name, "honesty", c.honesty)}</div>`).join("")}</div>
     <div class="sticky bottom-0 mt-4 flex flex-wrap gap-2 border-t border-zinc-800 bg-zinc-950 py-3">
       <button class="btn" value="from_today">Guardar de hoy en adelante</button>

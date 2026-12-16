@@ -27,6 +27,8 @@ node test/fase1.e2e.cjs             # app completa en wrangler dev + navegador, 
 | 12 | Reglas: "de hoy en adelante" conserva el pasado, "recalcular todo" lo cambia | e2e |
 | 13 | El cron trae torneos nuevos sin intervención | e2e |
 | 14 | Sin scroll horizontal en celular en las tres pantallas | e2e |
+| 16 | Funciona bajo `/esports/tracker/`: redirección, login, cookie acotada a esa ruta, assets sin 404 | e2e |
+| 17 | Los 82 personajes tienen icono | e2e |
 
 Los datos de la prueba e2e son simulados y viven en una base temporal; nunca llegan a la base real.
 | 15 | El roster de KOA viene precargado con main y SuperMajor, baja su historial solo y no revive a quien se quite | e2e |
