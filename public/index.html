@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>KOA Players Tracking</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div id="login" class="mx-auto hidden max-w-xs px-4 pt-32">
+    <h1 class="mb-6 text-xl font-semibold">KOA Players Tracking</h1>
+    <form id="login-form" class="flex flex-col gap-3">
+      <label class="text-sm text-zinc-400" for="password">Contraseña del staff</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <button class="btn">Entrar</button>
+    </form>
+  </div>
+  <div id="app" class="mx-auto hidden max-w-5xl px-4 pb-16">
+    <header class="flex items-center gap-4 border-b border-zinc-800 py-4">
+      <a href="#/" class="font-semibold">KOA Players Tracking</a>
+      <nav class="ml-auto flex items-center gap-4 text-sm text-zinc-400">
+        <a href="#/" class="hover:text-zinc-100">Players</a>
+        <a href="#/reglas" class="hover:text-zinc-100">Reglas</a>
+        <button id="logout" class="hover:text-zinc-100">Salir</button>
+      </nav>
+    </header>
+    <main id="view" class="pt-6"></main>
+  </div>
+  <p id="toast" role="status" class="fixed inset-x-4 bottom-4 mx-auto hidden max-w-md rounded-md border border-zinc-700 bg-zinc-800 px-4 py-2 text-sm"></p>
+</body>
+</html>
