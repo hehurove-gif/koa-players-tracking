@@ -12,6 +12,8 @@ const icon = (name, size) => Object.hasOwn(ICONS, name ?? "")
   : `<span class="${size} shrink-0 rounded-full bg-zinc-800" aria-hidden="true"></span>`;
 let data = null;
 let minEntrants = 0;
+let minTournaments = 3;
+let from = "", to = "", order = "merit";
 let filling = false;
 const isPending = (p) => p.startgg_user_id.startsWith("pending:");
 
@@ -68,7 +70,21 @@ async function act(fn, ok) {
 
 const fmt = (n, d = 1) => n === null ? "n/a" : (n > 0 ? "+" : "") + n.toFixed(d);
 const tone = (n) => n === null || n === 0 ? "text-zinc-400" : n > 0 ? "text-emerald-400" : "text-rose-400";
-const counts = (r) => r.spr !== null && !r.excluded && (r.entrants ?? 0) >= minEntrants;
+const inRange = (r) => (!from || r.date >= from) && (!to || r.date <= to);
+const counts = (r) => r.spr !== null && !r.excluded && inRange(r) && (r.entrants ?? 0) >= minEntrants;
+const day = (d) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Mexico_City" }).format(d);
+function monthsAgo(n) {
+  const [y, m, d] = day(new Date()).split("-").map(Number);
+  const last = new Date(Date.UTC(y, m - n, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 - n, Math.min(d, last))).toISOString().slice(0, 10);
+}
+const PRESETS = [["1", "Último mes"], ["3", "3 meses"], ["6", "6 meses"], ["12", "1 año"], ["", "Todo"]];
+const period = () => `<div class="grid gap-3">
+  <div class="flex flex-wrap gap-2">${PRESETS.map(([v, l]) => `<button type="button" class="btn2 ${!to && from === (v ? monthsAgo(+v) : "") ? "border-ember text-ember" : ""}" data-preset="${v}">${l}</button>`).join("")}</div>
+  <div class="grid grid-cols-2 gap-3 sm:max-w-md">
+    <label class="grid gap-1 text-xs text-zinc-500">Desde<input id="from" type="date" class="min-w-0" value="${from}"></label>
+    <label class="grid gap-1 text-xs text-zinc-500">Hasta<input id="to" type="date" class="min-w-0" value="${to}"></label>
+  </div></div>`;
 const avg = (xs) => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
 const charOptions = (selected, empty) => `<option value="">${esc(empty)}</option>` +
   Object.keys(data.rules.characters).sort((a, b) => a.localeCompare(b, "es"))
@@ -77,28 +93,45 @@ const sizeFilter = () => `<label class="flex items-center gap-2 text-sm text-zin
   <input id="min" type="number" min="0" class="w-20" value="${minEntrants}"></label>`;
 
 function home() {
-  const rows = data.players.map((p) => {
+  const stats = data.players.map((p) => {
     const rs = data.results.filter((r) => r.player_id === p.id && counts(r));
-    const s = avg(rs.map((r) => r.spr)), m = avg(rs.map((r) => r.merit));
-    return `<a href="#/player/${p.id}" class="grid grid-cols-[1fr_auto_auto_auto] items-center gap-4 border-b border-zinc-800 py-3 hover:bg-zinc-900">
-      <span class="flex min-w-0 items-center gap-3">${icon(p.main, "size-10")}<span class="min-w-0"><span class="block truncate font-medium">${esc(p.tag)}</span><span class="block text-xs text-zinc-500">${esc(p.main || "Sin main")}${isPending(p) ? " · historial pendiente" : ""}</span></span></span>
-      <span class="w-14 text-right text-sm text-zinc-400">${rs.length}</span>
-      <span class="w-14 text-right tabular-nums ${tone(s)}">${fmt(s)}</span>
-      <span class="w-14 text-right tabular-nums ${tone(m)}">${fmt(m)}</span></a>`;
-  }).join("");
-  return `<form id="add" class="flex flex-col gap-2 sm:flex-row">
-      <input id="url" class="flex-1" placeholder="https://www.start.gg/user/..." required>
-      <button class="btn">Agregar player</button></form>
-    <div class="mt-8 flex justify-end">${sizeFilter()}</div>
-    ${data.players.length ? `<div class="mt-2 grid grid-cols-[1fr_auto_auto_auto] gap-4 border-b border-zinc-700 pb-2 text-xs text-zinc-500">
-      <span>Player</span><span class="w-14 text-right">Torneos</span><span class="w-14 text-right">SPR</span><span class="w-14 text-right">Mérito</span></div>${rows}`
-    : `<p class="py-16 text-center text-sm text-zinc-500">Todavía no hay players. Pega arriba el link de su perfil de start.gg.</p>`}`;
+    return { p, n: rs.length, spr: avg(rs.map((r) => r.spr)), merit: avg(rs.map((r) => r.merit)) };
+  });
+  const min = Math.max(1, minTournaments);
+  const ranked = stats.filter((x) => x.n >= min).sort((a, b) => b[order] - a[order] || b.n - a.n || a.p.tag.localeCompare(b.p.tag, "es"));
+  const rest = stats.filter((x) => x.n < min);
+  const cols = "grid grid-cols-[1.5rem_1fr_2rem_3.25rem_3.25rem] items-center gap-2 sm:grid-cols-[2rem_1fr_4rem_4rem_4rem] sm:gap-4";
+  const row = (x, pos) => `<a href="#/player/${x.p.id}" data-row="${esc(x.p.tag)}" class="${cols} border-b border-zinc-800 py-3 hover:bg-zinc-900">
+      <span class="font-display text-xl tabular-nums ${pos && pos <= 3 ? "text-ember" : "text-zinc-500"}">${pos ?? ""}</span>
+      <span class="flex min-w-0 items-center gap-2 sm:gap-3">${icon(x.p.main, "size-8 sm:size-10")}<span class="min-w-0"><span class="block truncate font-medium">${esc(x.p.tag)}</span><span class="block truncate text-xs text-zinc-500">${esc(x.p.main || "Sin main")}${isPending(x.p) ? " · historial pendiente" : ""}</span></span></span>
+      <span class="text-right text-sm text-zinc-400">${x.n}</span>
+      <span class="text-right tabular-nums ${tone(x.spr)}">${fmt(x.spr)}</span>
+      <span class="text-right tabular-nums ${tone(x.merit)}">${fmt(x.merit)}</span></a>`;
+  let pos = 0;
+  const rows = ranked.map((x, i) => { if (!i || x[order].toFixed(6) !== ranked[i - 1][order].toFixed(6)) pos = i + 1; return row(x, pos); }).join("");
+  if (!data.players.length) return addForm() + `<p class="py-16 text-center text-sm text-zinc-500">Todavía no hay players. Pega arriba el link de su perfil de start.gg.</p>`;
+  return `<h1 class="mb-4 text-3xl font-semibold">Ranking de rendimiento</h1>
+    ${period()}
+    <div class="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
+      <label class="flex items-center gap-2 text-sm text-zinc-400">Ordenar por<select id="order">
+        <option value="merit" ${order === "merit" ? "selected" : ""}>Mérito</option><option value="spr" ${order === "spr" ? "selected" : ""}>SPR</option></select></label>
+      <label class="flex items-center gap-2 text-sm text-zinc-400">Mínimo de torneos<input id="min-t" type="number" min="1" class="w-16" value="${min}"></label>
+      ${sizeFilter()}
+    </div>
+    <div class="${cols} mt-6 border-b border-zinc-700 pb-2 text-xs text-zinc-500">
+      <span>#</span><span>Player</span><span class="text-right"><span class="sm:hidden">T</span><span class="hidden sm:inline">Torneos</span></span><span class="text-right">SPR</span><span class="text-right">Mérito</span></div>
+    <div id="ranked">${rows || `<p class="py-8 text-center text-sm text-zinc-500">Nadie tiene ${min} ${min === 1 ? "torneo" : "torneos"} que cuenten en estas fechas. Amplía el periodo o baja el mínimo.</p>`}</div>
+    ${rest.length ? `<h2 class="mt-10 text-sm text-zinc-500">Sin suficientes torneos en este periodo</h2><div id="unranked">${rest.map((x) => row(x, null)).join("")}</div>` : ""}
+    <div class="mt-12">${addForm()}</div>`;
 }
+const addForm = () => `<form id="add" class="flex flex-col gap-2 sm:flex-row">
+      <input id="url" class="flex-1" placeholder="https://www.start.gg/user/..." required>
+      <button class="btn">Agregar player</button></form>`;
 
 function player(id) {
   const p = data.players.find((x) => x.id === id);
   if (!p) return `<p class="text-sm text-zinc-400">Ese player no existe.</p>`;
-  const all = data.results.filter((r) => r.player_id === id), rs = all.filter(counts);
+  const all = data.results.filter((r) => r.player_id === id && inRange(r)), rs = all.filter(counts);
   const s = avg(rs.map((r) => r.spr)), m = avg(rs.map((r) => r.merit));
   const c = data.rules.characters[p.main];
   return `<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -108,6 +141,7 @@ function player(id) {
       ${p.supermajor_url ? `<a class="text-sm text-zinc-400 underline" target="_blank" rel="noopener" href="${esc(p.supermajor_url)}">SuperMajor</a>` : ""}
       <button class="btn2 ml-auto" id="sync" data-id="${id}">Actualizar</button>
     </div>
+    <div class="mt-6">${period()}</div>
     <dl class="mt-6 grid grid-cols-3 gap-4 border-y border-zinc-800 py-4">
       <div><dt class="text-xs text-zinc-500">Torneos que cuentan</dt><dd class="text-2xl tabular-nums">${rs.length}</dd></div>
       <div><dt class="text-xs text-zinc-500">SPR promedio</dt><dd class="text-2xl tabular-nums ${tone(s)}">${fmt(s)}</dd></div>
@@ -134,7 +168,7 @@ function player(id) {
         <select data-char aria-label="Personaje en este torneo">${charOptions(r.character, p.main ? `Main (${p.main})` : "Sin personaje")}</select>
         <label class="flex items-center gap-2 text-xs text-zinc-400"><input data-excluded type="checkbox" ${r.excluded ? "checked" : ""}> Seed no confiable</label>
       </div></div>`).join("")
-    : `<p class="py-10 text-center text-sm text-zinc-500">start.gg no tiene torneos terminados de singles de Ultimate para este perfil.</p>`}
+    : `<p class="py-10 text-center text-sm text-zinc-500">${from || to ? "No hay torneos en estas fechas." : "start.gg no tiene torneos terminados de singles de Ultimate para este perfil."}</p>`}
     <button class="mt-12 text-xs text-zinc-500 hover:text-rose-400" id="remove" data-id="${id}">Quitar a ${esc(p.tag)} del tracker</button>`;
 }
 
@@ -192,6 +226,10 @@ document.addEventListener("submit", async (e) => {
 
 document.addEventListener("change", (e) => {
   const t = e.target;
+  if (t.id === "from") { from = t.value; render(); }
+  if (t.id === "to") { to = t.value; render(); }
+  if (t.id === "order") { order = t.value === "spr" ? "spr" : "merit"; render(); }
+  if (t.id === "min-t") { minTournaments = Math.max(1, Math.floor(Number(t.value)) || 1); render(); }
   if (t.id === "min") { minEntrants = Math.max(0, Number(t.value) || 0); render(); }
   const row = t.closest?.("[data-event]");
   if (row && (t.matches("[data-char]") || t.matches("[data-excluded]"))) {
@@ -207,6 +245,7 @@ document.addEventListener("input", (e) => {
 document.addEventListener("click", async (e) => {
   const t = e.target.closest("button");
   if (!t) return;
+  if (t.dataset.preset !== undefined) { from = t.dataset.preset ? monthsAgo(+t.dataset.preset) : ""; to = ""; render(); }
   if (t.id === "logout") { await api("/logout", "POST"); data = null; showLogin(); }
   if (t.id === "sync") { t.disabled = true; await act(() => api(`/players/${t.dataset.id}/sync`, "POST"), "Actualizado"); t.disabled = false; }
   if (t.id === "remove" && confirm("Se borran sus torneos y lo que haya editado el staff. ¿Seguimos?")) {
