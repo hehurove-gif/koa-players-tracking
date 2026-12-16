@@ -1,0 +1,12 @@
+{
+  "name": "koa-players-tracking",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-06-01",
+  "assets": { "directory": "public" },
+  "d1_databases": [{ "binding": "DB", "database_name": "koa-players-tracking" }],
+  "triggers": { "crons": ["17 * * * *"] },
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "invocation_logs": true, "persist": true }
+  }
+}

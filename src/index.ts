@@ -1,0 +1,161 @@
+import { Hono, type Context } from "hono";
+import { getCookie, setCookie, deleteCookie } from "hono/cookie";
+import { ensureSchema, getRulesets, saveResults } from "./db";
+import { merit, mexicoDate, multiplier, rulesFor, spr, type Rules } from "./scoring";
+import { fetchResults, findUser, parseUserSlug, type Fetcher } from "./startgg";
+
+type Env = { DB: D1Database; STAFF_PASSWORD?: string; STARTGG_TOKEN?: string; STARTGG_URL?: string };
+const fetcher = (env: Env): Fetcher => (url, init) => fetch(env.STARTGG_URL || url, init);
+const FULL_PAGES = 30;
+const SESSION_DAYS = 30;
+
+const app = new Hono<{ Bindings: Env }>();
+
+async function sign(secret: string, value: string) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = await crypto.subtle.sign("HMAC", key, enc.encode(value));
+  return [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+function same(a: string, b: string) {
+  if (a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+const fail = (c: Context, status: 400 | 401 | 404 | 409 | 502 | 503, error: string) => c.json({ error }, status);
+
+app.post("/api/login", async (c) => {
+  const secret = c.env.STAFF_PASSWORD;
+  if (!secret) return fail(c, 503, "Falta configurar el secret STAFF_PASSWORD");
+  const { password } = await c.req.json<{ password?: string }>().catch(() => ({ password: "" }));
+  if (!same(await sign(secret, String(password ?? "")), await sign(secret, secret))) return fail(c, 401, "Contraseña incorrecta");
+  const exp = String(Date.now() + SESSION_DAYS * 864e5);
+  setCookie(c, "session", `${exp}.${await sign(secret, "session:" + exp)}`, {
+    httpOnly: true, secure: new URL(c.req.url).protocol === "https:", sameSite: "Strict", path: "/", maxAge: SESSION_DAYS * 86400,
+  });
+  return c.json({ ok: true });
+});
+app.post("/api/logout", (c) => { deleteCookie(c, "session", { path: "/" }); return c.json({ ok: true }); });
+
+app.use("/api/*", async (c, next) => {
+  const secret = c.env.STAFF_PASSWORD;
+  if (!secret) return fail(c, 503, "Falta configurar el secret STAFF_PASSWORD");
+  const [exp, mac] = (getCookie(c, "session") ?? "").split(".");
+  if (!exp || !mac || !(Number(exp) > Date.now()) || !same(mac, await sign(secret, "session:" + exp))) return fail(c, 401, "Inicia sesión");
+  await ensureSchema(c.env.DB);
+  await next();
+});
+
+type PlayerRow = { id: number; startgg_user_id: string; slug: string; tag: string; supermajor_url: string | null; main: string | null; last_synced_at: number };
+type ResultRow = { player_id: number; event_id: string; tournament: string; event_name: string; event_slug: string; start_at: number; entrants: number | null; seed: number | null; placement: number; disqualified: number; character: string | null; excluded: number };
+
+app.get("/api/data", async (c) => {
+  const db = c.env.DB;
+  const [players, results, rulesets] = await Promise.all([
+    db.prepare(`SELECT * FROM players ORDER BY tag COLLATE NOCASE`).all<PlayerRow>(),
+    db.prepare(`SELECT * FROM results ORDER BY start_at DESC`).all<ResultRow>(),
+    getRulesets(db),
+  ]);
+  const mains = new Map(players.results.map((p) => [p.id, p.main]));
+  return c.json({
+    players: players.results,
+    results: results.results.map((r) => {
+      const character = r.character ?? mains.get(r.player_id) ?? null;
+      const s = r.disqualified || !r.seed || r.seed < 1 ? null : spr(r.seed, r.placement);
+      const mult = multiplier(rulesFor(rulesets, mexicoDate(r.start_at)), character);
+      return { ...r, date: mexicoDate(r.start_at), used_character: character, spr: s, multiplier: mult, merit: s === null ? null : merit(s, mult) };
+    }),
+    rules: rulesFor(rulesets, mexicoDate(Date.now() / 1000)),
+  });
+});
+
+app.post("/api/players", async (c) => {
+  const token = c.env.STARTGG_TOKEN;
+  if (!token) return fail(c, 503, "Falta configurar el secret STARTGG_TOKEN");
+  const { url } = await c.req.json<{ url?: string }>();
+  const slug = parseUserSlug(String(url ?? ""));
+  if (!slug) return fail(c, 400, "Pega el link del perfil, por ejemplo https://www.start.gg/user/1a2b3c4d");
+  try {
+    const user = await findUser(token, slug, fetcher(c.env));
+    if (await c.env.DB.prepare(`SELECT 1 FROM players WHERE startgg_user_id = ?`).bind(user.id).first()) return fail(c, 409, `${user.tag} ya está en la lista`);
+    // Primero se baja el historial: si start.gg falla, no queda un player a medias.
+    const rows = await fetchResults(token, user.id, FULL_PAGES, fetcher(c.env));
+    const ins = await c.env.DB.prepare(`INSERT INTO players (startgg_user_id, slug, tag) VALUES (?,?,?) RETURNING id`).bind(user.id, slug, user.tag).first<{ id: number }>();
+    await saveResults(c.env.DB, ins!.id, rows);
+    return c.json({ id: ins!.id });
+  } catch (e) { return fail(c, 502, (e as Error).message); }
+});
+
+app.post("/api/players/:id/sync", async (c) => {
+  const token = c.env.STARTGG_TOKEN;
+  if (!token) return fail(c, 503, "Falta configurar el secret STARTGG_TOKEN");
+  const p = await c.env.DB.prepare(`SELECT * FROM players WHERE id = ?`).bind(c.req.param("id")).first<PlayerRow>();
+  if (!p) return fail(c, 404, "Ese player no existe");
+  try {
+    await saveResults(c.env.DB, p.id, await fetchResults(token, p.startgg_user_id, FULL_PAGES, fetcher(c.env)));
+    return c.json({ ok: true });
+  } catch (e) { return fail(c, 502, (e as Error).message); }
+});
+
+app.patch("/api/players/:id", async (c) => {
+  const b = await c.req.json<{ main?: string | null; supermajor_url?: string | null }>();
+  const link = b.supermajor_url?.trim() || null;
+  if (link && !/^https:\/\/(www\.)?supermajor\.gg\//i.test(link)) return fail(c, 400, "El link debe ser de supermajor.gg");
+  const res = await c.env.DB.prepare(`UPDATE players SET main = ?, supermajor_url = ? WHERE id = ?`).bind(b.main || null, link, c.req.param("id")).run();
+  return res.meta.changes ? c.json({ ok: true }) : fail(c, 404, "Ese player no existe");
+});
+
+app.delete("/api/players/:id", async (c) => {
+  const id = c.req.param("id");
+  await c.env.DB.batch([
+    c.env.DB.prepare(`DELETE FROM results WHERE player_id = ?`).bind(id),
+    c.env.DB.prepare(`DELETE FROM players WHERE id = ?`).bind(id),
+  ]);
+  return c.json({ ok: true });
+});
+
+app.patch("/api/results/:player/:event", async (c) => {
+  const b = await c.req.json<{ character?: string | null; excluded?: boolean }>();
+  const res = await c.env.DB.prepare(`UPDATE results SET character = ?, excluded = ? WHERE player_id = ? AND event_id = ?`)
+    .bind(b.character || null, b.excluded ? 1 : 0, c.req.param("player"), c.req.param("event")).run();
+  return res.meta.changes ? c.json({ ok: true }) : fail(c, 404, "Ese resultado no existe");
+});
+
+function validRules(r: Rules): boolean {
+  const m = r?.multipliers;
+  if (!m || !r.characters) return false;
+  for (const k of ["tier", "difficulty", "honesty"] as const)
+    if (!m[k] || !Object.values(m[k]).every((v) => typeof v === "number" && Number.isFinite(v) && v > 0 && v <= 10)) return false;
+  return Object.values(r.characters).every((c) => c.tier in m.tier && c.difficulty in m.difficulty && c.honesty in m.honesty);
+}
+
+app.put("/api/rules", async (c) => {
+  const b = await c.req.json<{ rules: Rules; mode: "from_today" | "all" }>();
+  if (!validRules(b.rules) || !["from_today", "all"].includes(b.mode)) return fail(c, 400, "Hay un valor inválido en las reglas");
+  const db = c.env.DB, data = JSON.stringify(b.rules);
+  if (b.mode === "all") {
+    await db.batch([db.prepare(`DELETE FROM rulesets`), db.prepare(`INSERT INTO rulesets VALUES ('0000-01-01', ?)`).bind(data)]);
+  } else {
+    await db.prepare(`INSERT INTO rulesets VALUES (?1, ?2) ON CONFLICT (effective_from) DO UPDATE SET data = ?2`).bind(mexicoDate(Date.now() / 1000), data).run();
+  }
+  return c.json({ ok: true });
+});
+
+export default {
+  fetch: app.fetch,
+  // Cada hora refresca los 3 players que llevan más tiempo sin actualizarse.
+  async scheduled(_event: ScheduledController, env: Env) {
+    if (!env.STARTGG_TOKEN) return;
+    await ensureSchema(env.DB);
+    const { results } = await env.DB.prepare(`SELECT * FROM players ORDER BY last_synced_at LIMIT 3`).all<PlayerRow>();
+    for (const p of results) {
+      try {
+        await saveResults(env.DB, p.id, await fetchResults(env.STARTGG_TOKEN, p.startgg_user_id, 3, fetcher(env)));
+      } catch (e) {
+        console.error(`sync ${p.tag}: ${(e as Error).message}`);
+        await env.DB.prepare(`UPDATE players SET last_synced_at = unixepoch() WHERE id = ?`).bind(p.id).run();
+      }
+    }
+  },
+};

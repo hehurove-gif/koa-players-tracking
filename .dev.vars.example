@@ -1,0 +1,3 @@
+# Copia este archivo a .dev.vars para desarrollo local. .dev.vars no se sube al repo.
+STAFF_PASSWORD=
+STARTGG_TOKEN=

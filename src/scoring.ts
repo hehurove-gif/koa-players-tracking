@@ -1,0 +1,42 @@
+export type Rules = {
+  multipliers: {
+    tier: Record<string, number>;
+    difficulty: Record<string, number>;
+    honesty: Record<string, number>;
+  };
+  characters: Record<string, { tier: string; difficulty: string; honesty: string; flash: string }>;
+};
+
+export type Ruleset = { effective_from: string; data: Rules };
+
+/** Índice de ronda en doble eliminación: 1, 2, 3, 4, 5-6, 7-8, 9-12, 13-16, 17-24... */
+export function roundIndex(n: number): number {
+  if (!Number.isInteger(n) || n < 1) throw new RangeError(`lugar inválido: ${n}`);
+  const starts = [1, 2, 3, 4];
+  for (let p = 4; p < n; p *= 2) starts.push(p + 1, p + p / 2 + 1);
+  return starts.filter((s) => s <= n).length - 1;
+}
+
+export const spr = (seed: number, placement: number) => roundIndex(seed) - roundIndex(placement);
+
+/** Sin personaje o sin clasificar = 1.00 */
+export function multiplier(rules: Rules, character: string | null): number {
+  const c = character ? rules.characters[character] : undefined;
+  if (!c) return 1;
+  const m = rules.multipliers;
+  return (m.tier[c.tier] ?? 1) * (m.difficulty[c.difficulty] ?? 1) * (m.honesty[c.honesty] ?? 1);
+}
+
+export const merit = (sprValue: number, mult: number) =>
+  sprValue >= 0 ? sprValue * mult : sprValue / mult;
+
+/** La versión vigente en la fecha del torneo (YYYY-MM-DD). */
+export function rulesFor(rulesets: Ruleset[], date: string): Rules {
+  const sorted = [...rulesets].sort((a, b) => a.effective_from.localeCompare(b.effective_from));
+  let chosen = sorted[0];
+  for (const r of sorted) if (r.effective_from <= date) chosen = r;
+  return chosen.data;
+}
+
+export const mexicoDate = (epochSeconds: number) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "America/Mexico_City" }).format(new Date(epochSeconds * 1000));

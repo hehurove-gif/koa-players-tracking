@@ -1,0 +1,23 @@
+{
+  "name": "koa-players-tracking",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "css": "tailwindcss -i src/styles.css -o public/styles.css --minify",
+    "dev": "npm run css && wrangler dev",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "deploy": "npm run css && wrangler deploy"
+  },
+  "dependencies": {
+    "hono": "^5.0.3"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261214.1",
+    "@tailwindcss/cli": "^4.3.5",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.173.1"
+  }
+}

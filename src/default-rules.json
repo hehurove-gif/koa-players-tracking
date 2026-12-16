@@ -1,0 +1,526 @@
+{
+ "multipliers": {
+  "tier": {
+   "S+": 0.82,
+   "S-": 0.86,
+   "A+": 0.9,
+   "A": 0.93,
+   "A-": 0.96,
+   "B+": 1,
+   "B-": 1.04,
+   "C+": 1.09,
+   "C-": 1.14,
+   "D+": 1.19,
+   "D-": 1.25,
+   "E": 1.32
+  },
+  "difficulty": {
+   "muy_facil": 0.85,
+   "facil": 0.93,
+   "normal": 1,
+   "dificil": 1.12,
+   "muy_dificil": 1.25
+  },
+  "honesty": {
+   "muy_honesto": 1.1,
+   "honesto": 1.05,
+   "normal": 1,
+   "robon": 0.95,
+   "muy_robon": 0.9
+  }
+ },
+ "characters": {
+  "Steve": {
+   "tier": "S+",
+   "difficulty": "normal",
+   "honesty": "muy_robon",
+   "flash": "C-"
+  },
+  "Sonic": {
+   "tier": "S+",
+   "difficulty": "normal",
+   "honesty": "muy_robon",
+   "flash": "D"
+  },
+  "Snake": {
+   "tier": "S+",
+   "difficulty": "muy_dificil",
+   "honesty": "muy_robon",
+   "flash": "B+"
+  },
+  "Mr. Game & Watch": {
+   "tier": "S+",
+   "difficulty": "muy_facil",
+   "honesty": "muy_robon",
+   "flash": "F"
+  },
+  "R.O.B.": {
+   "tier": "S+",
+   "difficulty": "muy_facil",
+   "honesty": "muy_robon",
+   "flash": "C+"
+  },
+  "Min Min": {
+   "tier": "S+",
+   "difficulty": "muy_facil",
+   "honesty": "muy_robon",
+   "flash": "F"
+  },
+  "Kazuya": {
+   "tier": "S+",
+   "difficulty": "normal",
+   "honesty": "muy_robon",
+   "flash": "C-"
+  },
+  "Diddy Kong": {
+   "tier": "S-",
+   "difficulty": "muy_dificil",
+   "honesty": "normal",
+   "flash": "A-"
+  },
+  "Aegis (Pyra / Mythra)": {
+   "tier": "S-",
+   "difficulty": "muy_facil",
+   "honesty": "normal",
+   "flash": "C+"
+  },
+  "Luigi": {
+   "tier": "S-",
+   "difficulty": "facil",
+   "honesty": "muy_robon",
+   "flash": "C-"
+  },
+  "Peach": {
+   "tier": "S-",
+   "difficulty": "muy_dificil",
+   "honesty": "normal",
+   "flash": "S-"
+  },
+  "Yoshi": {
+   "tier": "S-",
+   "difficulty": "muy_facil",
+   "honesty": "normal",
+   "flash": "C-"
+  },
+  "Fox": {
+   "tier": "S-",
+   "difficulty": "dificil",
+   "honesty": "honesto",
+   "flash": "A+"
+  },
+  "Joker": {
+   "tier": "S-",
+   "difficulty": "muy_dificil",
+   "honesty": "normal",
+   "flash": "S+"
+  },
+  "Samus": {
+   "tier": "A+",
+   "difficulty": "muy_facil",
+   "honesty": "robon",
+   "flash": "D"
+  },
+  "Palutena": {
+   "tier": "A+",
+   "difficulty": "muy_facil",
+   "honesty": "muy_honesto",
+   "flash": "C+"
+  },
+  "Pikachu": {
+   "tier": "A+",
+   "difficulty": "muy_dificil",
+   "honesty": "robon",
+   "flash": "B-"
+  },
+  "Olimar": {
+   "tier": "A+",
+   "difficulty": "dificil",
+   "honesty": "robon",
+   "flash": "D"
+  },
+  "Wario": {
+   "tier": "A+",
+   "difficulty": "dificil",
+   "honesty": "normal",
+   "flash": "A-"
+  },
+  "Roy": {
+   "tier": "A",
+   "difficulty": "facil",
+   "honesty": "normal",
+   "flash": "A-"
+  },
+  "Hero": {
+   "tier": "A",
+   "difficulty": "normal",
+   "honesty": "muy_robon",
+   "flash": "B+"
+  },
+  "Bayonetta": {
+   "tier": "A",
+   "difficulty": "muy_dificil",
+   "honesty": "muy_robon",
+   "flash": "B-"
+  },
+  "Mario": {
+   "tier": "A",
+   "difficulty": "facil",
+   "honesty": "normal",
+   "flash": "B+"
+  },
+  "Wolf": {
+   "tier": "A",
+   "difficulty": "normal",
+   "honesty": "muy_honesto",
+   "flash": "S-"
+  },
+  "Mii Brawler": {
+   "tier": "A",
+   "difficulty": "facil",
+   "honesty": "robon",
+   "flash": "B-"
+  },
+  "Mega Man": {
+   "tier": "A",
+   "difficulty": "muy_dificil",
+   "honesty": "normal",
+   "flash": "B+"
+  },
+  "Sora": {
+   "tier": "A",
+   "difficulty": "dificil",
+   "honesty": "muy_robon",
+   "flash": "D"
+  },
+  "Cloud": {
+   "tier": "A",
+   "difficulty": "muy_facil",
+   "honesty": "normal",
+   "flash": "B-"
+  },
+  "Ryu": {
+   "tier": "A",
+   "difficulty": "muy_dificil",
+   "honesty": "normal",
+   "flash": "A-"
+  },
+  "Corrin": {
+   "tier": "A-",
+   "difficulty": "facil",
+   "honesty": "muy_honesto",
+   "flash": "C+"
+  },
+  "Falco": {
+   "tier": "A-",
+   "difficulty": "facil",
+   "honesty": "robon",
+   "flash": "B-"
+  },
+  "Shulk": {
+   "tier": "A-",
+   "difficulty": "muy_dificil",
+   "honesty": "robon",
+   "flash": "C+"
+  },
+  "Captain Falcon": {
+   "tier": "A-",
+   "difficulty": "normal",
+   "honesty": "honesto",
+   "flash": "A+"
+  },
+  "Greninja": {
+   "tier": "A-",
+   "difficulty": "muy_dificil",
+   "honesty": "muy_honesto",
+   "flash": "A+"
+  },
+  "Terry": {
+   "tier": "B+",
+   "difficulty": "facil",
+   "honesty": "muy_robon",
+   "flash": "B-"
+  },
+  "Pokémon Trainer": {
+   "tier": "B+",
+   "difficulty": "dificil",
+   "honesty": "honesto",
+   "flash": "B+"
+  },
+  "Lucina": {
+   "tier": "B+",
+   "difficulty": "facil",
+   "honesty": "muy_honesto",
+   "flash": "C+"
+  },
+  "Ken": {
+   "tier": "B+",
+   "difficulty": "muy_dificil",
+   "honesty": "normal",
+   "flash": "B+"
+  },
+  "Zero Suit Samus": {
+   "tier": "B+",
+   "difficulty": "muy_dificil",
+   "honesty": "muy_honesto",
+   "flash": "A+"
+  },
+  "Pac-Man": {
+   "tier": "B+",
+   "difficulty": "dificil",
+   "honesty": "robon",
+   "flash": "B-"
+  },
+  "Toon Link": {
+   "tier": "B+",
+   "difficulty": "normal",
+   "honesty": "honesto",
+   "flash": "C+"
+  },
+  "Young Link": {
+   "tier": "B+",
+   "difficulty": "normal",
+   "honesty": "normal",
+   "flash": "B+"
+  },
+  "Pit": {
+   "tier": "B+",
+   "difficulty": "normal",
+   "honesty": "muy_honesto",
+   "flash": "B-"
+  },
+  "Rosalina & Luma": {
+   "tier": "B+",
+   "difficulty": "muy_dificil",
+   "honesty": "normal",
+   "flash": "B-"
+  },
+  "Ice Climbers": {
+   "tier": "B+",
+   "difficulty": "muy_dificil",
+   "honesty": "muy_robon",
+   "flash": "A-"
+  },
+  "Donkey Kong": {
+   "tier": "B+",
+   "difficulty": "muy_facil",
+   "honesty": "normal",
+   "flash": "A-"
+  },
+  "Pichu": {
+   "tier": "B-",
+   "difficulty": "muy_dificil",
+   "honesty": "normal",
+   "flash": "A-"
+  },
+  "Inkling": {
+   "tier": "B-",
+   "difficulty": "dificil",
+   "honesty": "muy_honesto",
+   "flash": "B-"
+  },
+  "Ness": {
+   "tier": "B-",
+   "difficulty": "normal",
+   "honesty": "normal",
+   "flash": "B-"
+  },
+  "Sheik": {
+   "tier": "B-",
+   "difficulty": "muy_dificil",
+   "honesty": "muy_honesto",
+   "flash": "S+"
+  },
+  "Byleth": {
+   "tier": "B-",
+   "difficulty": "normal",
+   "honesty": "muy_honesto",
+   "flash": "B+"
+  },
+  "Meta Knight": {
+   "tier": "B-",
+   "difficulty": "dificil",
+   "honesty": "normal",
+   "flash": "B-"
+  },
+  "Sephiroth": {
+   "tier": "B-",
+   "difficulty": "dificil",
+   "honesty": "honesto",
+   "flash": "B-"
+  },
+  "Duck Hunt": {
+   "tier": "B-",
+   "difficulty": "muy_dificil",
+   "honesty": "normal",
+   "flash": "C-"
+  },
+  "Isabelle": {
+   "tier": "C+",
+   "difficulty": "facil",
+   "honesty": "honesto",
+   "flash": "D"
+  },
+  "Mii Gunner": {
+   "tier": "C+",
+   "difficulty": "normal",
+   "honesty": "normal",
+   "flash": "C-"
+  },
+  "Lucas": {
+   "tier": "C+",
+   "difficulty": "muy_dificil",
+   "honesty": "normal",
+   "flash": "B+"
+  },
+  "Wii Fit Trainer": {
+   "tier": "C+",
+   "difficulty": "dificil",
+   "honesty": "normal",
+   "flash": "C-"
+  },
+  "Robin": {
+   "tier": "C+",
+   "difficulty": "dificil",
+   "honesty": "honesto",
+   "flash": "C+"
+  },
+  "Ridley": {
+   "tier": "C+",
+   "difficulty": "facil",
+   "honesty": "honesto",
+   "flash": "B-"
+  },
+  "Banjo & Kazooie": {
+   "tier": "C-",
+   "difficulty": "dificil",
+   "honesty": "normal",
+   "flash": "C-"
+  },
+  "Bowser Jr.": {
+   "tier": "C-",
+   "difficulty": "normal",
+   "honesty": "normal",
+   "flash": "C+"
+  },
+  "Lucario": {
+   "tier": "C-",
+   "difficulty": "dificil",
+   "honesty": "robon",
+   "flash": "B+"
+  },
+  "Jigglypuff": {
+   "tier": "C-",
+   "difficulty": "normal",
+   "honesty": "normal",
+   "flash": "B-"
+  },
+  "Chrom": {
+   "tier": "C-",
+   "difficulty": "normal",
+   "honesty": "muy_honesto",
+   "flash": "A-"
+  },
+  "Link": {
+   "tier": "C-",
+   "difficulty": "dificil",
+   "honesty": "honesto",
+   "flash": "B+"
+  },
+  "Bowser": {
+   "tier": "C-",
+   "difficulty": "muy_facil",
+   "honesty": "normal",
+   "flash": "D"
+  },
+  "Incineroar": {
+   "tier": "C-",
+   "difficulty": "muy_facil",
+   "honesty": "muy_robon",
+   "flash": "B+"
+  },
+  "Kirby": {
+   "tier": "C-",
+   "difficulty": "muy_facil",
+   "honesty": "normal",
+   "flash": "C+"
+  },
+  "Piranha Plant": {
+   "tier": "C-",
+   "difficulty": "facil",
+   "honesty": "honesto",
+   "flash": "C+"
+  },
+  "Mii Swordfighter": {
+   "tier": "D+",
+   "difficulty": "muy_facil",
+   "honesty": "robon",
+   "flash": "F"
+  },
+  "Mewtwo": {
+   "tier": "D+",
+   "difficulty": "dificil",
+   "honesty": "honesto",
+   "flash": "B+"
+  },
+  "Zelda": {
+   "tier": "D+",
+   "difficulty": "facil",
+   "honesty": "normal",
+   "flash": "D"
+  },
+  "Marth": {
+   "tier": "D-",
+   "difficulty": "muy_dificil",
+   "honesty": "muy_honesto",
+   "flash": "A-"
+  },
+  "Dr. Mario": {
+   "tier": "D-",
+   "difficulty": "facil",
+   "honesty": "honesto",
+   "flash": "B+"
+  },
+  "Ike": {
+   "tier": "D-",
+   "difficulty": "muy_facil",
+   "honesty": "muy_honesto",
+   "flash": "C-"
+  },
+  "King K. Rool": {
+   "tier": "D-",
+   "difficulty": "muy_facil",
+   "honesty": "robon",
+   "flash": "B-"
+  },
+  "King Dedede": {
+   "tier": "D-",
+   "difficulty": "muy_facil",
+   "honesty": "normal",
+   "flash": "D"
+  },
+  "Villager": {
+   "tier": "D-",
+   "difficulty": "normal",
+   "honesty": "honesto",
+   "flash": "D"
+  },
+  "Richter": {
+   "tier": "E",
+   "difficulty": "normal",
+   "honesty": "normal",
+   "flash": "C-"
+  },
+  "Little Mac": {
+   "tier": "E",
+   "difficulty": "muy_facil",
+   "honesty": "muy_robon",
+   "flash": "C-"
+  },
+  "Ganondorf": {
+   "tier": "E",
+   "difficulty": "muy_facil",
+   "honesty": "honesto",
+   "flash": "B+"
+  }
+ }
+}
