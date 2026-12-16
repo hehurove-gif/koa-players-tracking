@@ -11,6 +11,18 @@ const SESSION_DAYS = 30;
 
 const app = new Hono<{ Bindings: Env }>();
 
+const isPending = (p: PlayerRow) => p.startgg_user_id.startsWith("pending:");
+
+/** Sincroniza un player. Si viene del roster y aún no tiene ID, lo resuelve y baja todo su historial. */
+async function syncPlayer(env: Env & { STARTGG_TOKEN: string }, p: PlayerRow, pages: number) {
+  const f = fetcher(env);
+  const userId = isPending(p) ? (await findUser(env.STARTGG_TOKEN, p.slug, f)).id : p.startgg_user_id;
+  const rows = await fetchResults(env.STARTGG_TOKEN, userId, isPending(p) ? FULL_PAGES : pages, f);
+  await saveResults(env.DB, p.id, rows);
+  // El ID se guarda al final: si algo falló antes, sigue pendiente y se reintenta completo.
+  if (isPending(p)) await env.DB.prepare(`UPDATE players SET startgg_user_id = ? WHERE id = ?`).bind(userId, p.id).run();
+}
+
 async function sign(secret: string, value: string) {
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -93,7 +105,7 @@ app.post("/api/players/:id/sync", async (c) => {
   const p = await c.env.DB.prepare(`SELECT * FROM players WHERE id = ?`).bind(c.req.param("id")).first<PlayerRow>();
   if (!p) return fail(c, 404, "Ese player no existe");
   try {
-    await saveResults(c.env.DB, p.id, await fetchResults(token, p.startgg_user_id, FULL_PAGES, fetcher(c.env)));
+    await syncPlayer({ ...c.env, STARTGG_TOKEN: token }, p, FULL_PAGES);
     return c.json({ ok: true });
   } catch (e) { return fail(c, 502, (e as Error).message); }
 });
@@ -149,9 +161,11 @@ export default {
     if (!env.STARTGG_TOKEN) return;
     await ensureSchema(env.DB);
     const { results } = await env.DB.prepare(`SELECT * FROM players ORDER BY last_synced_at LIMIT 3`).all<PlayerRow>();
-    for (const p of results) {
+    // Un historial completo puede ser pesado: si toca uno pendiente, esa corrida es solo para él.
+    const batch = results[0] && isPending(results[0]) ? results.slice(0, 1) : results.filter((p) => !isPending(p));
+    for (const p of batch) {
       try {
-        await saveResults(env.DB, p.id, await fetchResults(env.STARTGG_TOKEN, p.startgg_user_id, 3, fetcher(env)));
+        await syncPlayer({ ...env, STARTGG_TOKEN: env.STARTGG_TOKEN }, p, 3);
       } catch (e) {
         console.error(`sync ${p.tag}: ${(e as Error).message}`);
         await env.DB.prepare(`UPDATE players SET last_synced_at = unixepoch() WHERE id = ?`).bind(p.id).run();

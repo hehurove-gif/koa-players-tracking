@@ -8,7 +8,8 @@ let events = [
 ];
 const mock = http.createServer((req, res) => { let b=''; req.on('data', c => b+=c).on('end', () => {
   const q = JSON.parse(b);
-  const data = q.query.includes('query U') ? { user: { id: 555, player: { gamerTag: 'PlayerSimulado' } } }
+  const slug = q.variables.slug;
+  const data = q.query.includes('query U') ? { user: { id: slug === 'user/1a2b3c4d' ? 555 : parseInt(slug.slice(5), 16), player: { gamerTag: 'PlayerSimulado' } } }
     : { user: { events: { pageInfo: { totalPages: 1 }, nodes: events } } };
   res.writeHead(200, {'content-type':'application/json'}); res.end(JSON.stringify({data}));
 });}).listen(9911);
@@ -33,7 +34,20 @@ const check = (ok, what) => { console.log((ok ? 'PASA  ' : 'FALLA ') + what); if
     await p.fill('#password', 'mala'); await p.click('#login-form button');
     check(await has('Contraseña incorrecta'), 'contraseña mala se rechaza');
     await p.fill('#password', 'prueba123'); await p.click('#login-form button');
-    check(await has('Todavía no hay players'), 'contraseña buena entra, lista vacía');
+    const roster = require(repo + '/src/roster.json');
+    check(await has(roster[0].tag), 'contraseña buena entra y ya está el roster de KOA');
+    let seeded;
+    for (let i = 0; i < 40; i++) {
+      seeded = (await p.evaluate(() => fetch('/api/data').then(r => r.json()))).players;
+      if (seeded.every(x => !x.startgg_user_id.startsWith('pending:'))) break;
+      await p.waitForTimeout(1000);
+    }
+    check(seeded.length === roster.length, `están los ${roster.length} players precargados`);
+    check(roster.every(r => seeded.some(x => x.slug === r.slug && x.main === r.main && x.supermajor_url === r.supermajor)), 'con su main y su SuperMajor');
+    check(seeded.every(x => !x.startgg_user_id.startsWith('pending:')), 'su historial se baja solo al entrar');
+    await p.evaluate(async (ids) => { for (const id of ids) await fetch('/api/players/' + id, { method: 'DELETE' }); }, seeded.map(x => x.id));
+    await p.reload();
+    check(await has('Todavía no hay players'), 'un player quitado no vuelve a aparecer');
     await p.fill('#url', 'https://www.start.gg/user/1a2b3c4d'); await p.click('#add button');
     check(await has('PlayerSimulado'), 'agregar por link crea el player');
     check(await has('Torneo A (simulado)'), 'se baja su historial');

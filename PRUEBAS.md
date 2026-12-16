@@ -29,3 +29,4 @@ node test/fase1.e2e.cjs             # app completa en wrangler dev + navegador, 
 | 14 | Sin scroll horizontal en celular en las tres pantallas | e2e |
 
 Los datos de la prueba e2e son simulados y viven en una base temporal; nunca llegan a la base real.
+| 15 | El roster de KOA viene precargado con main y SuperMajor, baja su historial solo y no revive a quien se quite | e2e |

@@ -7,6 +7,27 @@ const LABEL = {
 const GROUPS = { tier: "Tier", difficulty: "Dificultad", honesty: "Honestidad" };
 let data = null;
 let minEntrants = 0;
+let filling = false;
+const isPending = (p) => p.startgg_user_id.startsWith("pending:");
+
+// Baja el historial de los players del roster que todavía no lo tienen, uno por uno.
+async function fillPending() {
+  if (filling) return;
+  filling = true;
+  const failed = new Set();
+  let next;
+  while (data && (next = data.players.find((p) => isPending(p) && !failed.has(p.id)))) {
+    toast(`Bajando el historial de ${next.tag}...`);
+    try { await api(`/players/${next.id}/sync`, "POST"); }
+    catch (e) { failed.add(next.id); toast(`${next.tag}: ${e.message}`); await new Promise((r) => setTimeout(r, 2500)); }
+    if (!data) break;
+    try {
+      data = await api("/data");
+      if (!document.activeElement?.matches("input, select")) render();
+    } catch { break; }
+  }
+  filling = false;
+}
 
 function toast(msg) {
   const t = $("#toast");
@@ -34,6 +55,7 @@ async function load() {
   $("#login").classList.add("hidden");
   $("#app").classList.remove("hidden");
   render();
+  fillPending();
 }
 async function act(fn, ok) {
   try { await fn(); await load(); if (ok) toast(ok); } catch (e) { toast(e.message); }
@@ -54,7 +76,7 @@ function home() {
     const rs = data.results.filter((r) => r.player_id === p.id && counts(r));
     const s = avg(rs.map((r) => r.spr)), m = avg(rs.map((r) => r.merit));
     return `<a href="#/player/${p.id}" class="grid grid-cols-[1fr_auto_auto_auto] items-center gap-4 border-b border-zinc-800 py-3 hover:bg-zinc-900">
-      <span class="min-w-0"><span class="block truncate font-medium">${esc(p.tag)}</span><span class="text-xs text-zinc-500">${esc(p.main || "Sin main")}</span></span>
+      <span class="min-w-0"><span class="block truncate font-medium">${esc(p.tag)}</span><span class="text-xs text-zinc-500">${esc(p.main || "Sin main")}${isPending(p) ? " · historial pendiente" : ""}</span></span>
       <span class="w-14 text-right text-sm text-zinc-400">${rs.length}</span>
       <span class="w-14 text-right tabular-nums ${tone(s)}">${fmt(s)}</span>
       <span class="w-14 text-right tabular-nums ${tone(m)}">${fmt(m)}</span></a>`;

@@ -1,6 +1,7 @@
 import defaults from "./default-rules.json";
 import type { Rules, Ruleset } from "./scoring";
 import type { FetchedResult } from "./startgg";
+import roster from "./roster.json";
 
 export async function ensureSchema(db: D1Database) {
   await db.batch([
@@ -15,6 +16,16 @@ export async function ensureSchema(db: D1Database) {
     db.prepare(`CREATE TABLE IF NOT EXISTS rulesets (effective_from TEXT PRIMARY KEY, data TEXT NOT NULL)`),
     db.prepare(`INSERT INTO rulesets SELECT '0000-01-01', ?1 WHERE NOT EXISTS (SELECT 1 FROM rulesets)`)
       .bind(JSON.stringify(defaults)),
+    // Roster de KOA. roster_seeded recuerda a quién ya se agregó, para no revivir a quien el staff quite.
+    // Entran como "pending:" hasta que la primera sincronización resuelve su ID de start.gg.
+    db.prepare(`CREATE TABLE IF NOT EXISTS roster_seeded (slug TEXT PRIMARY KEY)`),
+    ...roster.flatMap((p) => [
+      db.prepare(`INSERT INTO players (startgg_user_id, slug, tag, main, supermajor_url)
+        SELECT 'pending:' || ?1, ?1, ?2, ?3, ?4
+        WHERE NOT EXISTS (SELECT 1 FROM roster_seeded WHERE slug = ?1) AND NOT EXISTS (SELECT 1 FROM players WHERE slug = ?1)`)
+        .bind(p.slug, p.tag, p.main, p.supermajor),
+      db.prepare(`INSERT OR IGNORE INTO roster_seeded VALUES (?1)`).bind(p.slug),
+    ]),
   ]);
 }
 
