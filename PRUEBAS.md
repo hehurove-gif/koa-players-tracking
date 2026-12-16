@@ -1,0 +1,31 @@
+# Plan de pruebas
+
+## Fase 1
+
+Se corre completo al terminar cada fase nueva, antes del plan de esa fase.
+
+```bash
+npm run typecheck
+npm test                            # cálculo, listas, versiones de reglas, cliente de start.gg
+npm i --no-save playwright          # solo si no lo tienes; luego: npx playwright install chromium
+node test/fase1.e2e.cjs             # app completa en wrangler dev + navegador, con start.gg simulado
+```
+
+| # | Qué se prueba | Cómo |
+|---|---|---|
+| 1 | SPR por rondas de doble eliminación (lugares 1 a 129) | `npm test` |
+| 2 | Mérito de Sheik, Ice Climbers, Lucina, Steve y Game & Watch con +3 y -4 | `npm test` |
+| 3 | 82 personajes precargados y cuántos caen en cada nivel | `npm test` |
+| 4 | Cada torneo usa las reglas vigentes en su fecha (hora de CDMX) | `npm test` |
+| 5 | Links de start.gg válidos e inválidos; paginación; errores 401, 429 y 500 | `npm test` |
+| 6 | Sin sesión o con cookie falsificada no se lee nada | e2e |
+| 7 | Login, contraseña incorrecta, cerrar sesión | e2e |
+| 8 | Agregar player por link y bajar su historial; quitarlo | e2e |
+| 9 | DQ y "seed no confiable" fuera de los promedios; filtro por entrants | e2e |
+| 10 | Main del player y personaje por torneo | e2e |
+| 11 | Actualizar no pisa lo que editó el staff | e2e |
+| 12 | Reglas: "de hoy en adelante" conserva el pasado, "recalcular todo" lo cambia | e2e |
+| 13 | El cron trae torneos nuevos sin intervención | e2e |
+| 14 | Sin scroll horizontal en celular en las tres pantallas | e2e |
+
+Los datos de la prueba e2e son simulados y viven en una base temporal; nunca llegan a la base real.
