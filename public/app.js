@@ -153,6 +153,10 @@ function player(id) {
       <button class="btn2">Guardar</button>
     </form>
     ${c ? `<p class="mt-3 text-xs text-zinc-500">Tier ${esc(c.tier)}, ${esc(LABEL[c.difficulty])}, ${esc(LABEL[c.honesty])}. Flashiness ${esc(c.flash)}.</p>` : ""}
+    <h2 class="mt-10 font-medium">Evolución</h2>
+    <div class="relative mt-3 hidden h-56 sm:h-72"><canvas id="evolution" role="img" aria-label="SPR y mérito por torneo"></canvas></div>
+    <p id="evolution-empty" class="mt-3 text-sm text-zinc-500">Se necesitan al menos 2 torneos que cuenten para dibujar la gráfica.</p>
+    <section id="rivals" data-id="${id}" class="mt-10"></section>
     <div class="mt-10 flex flex-wrap items-center justify-between gap-2"><h2 class="font-medium">Torneos</h2>${sizeFilter()}</div>
     ${all.length ? all.map((r) => `<div class="border-b border-zinc-800 py-4 ${counts(r) ? "" : "opacity-50"}" data-event="${esc(r.event_id)}">
       <div class="flex items-start gap-3 sm:gap-4">
@@ -170,6 +174,101 @@ function player(id) {
       </div></div>`).join("")
     : `<p class="py-10 text-center text-sm text-zinc-500">${from || to ? "No hay torneos en estas fechas." : "start.gg no tiene torneos terminados de singles de Ultimate para este perfil."}</p>`}
     <button class="mt-12 text-xs text-zinc-500 hover:text-rose-400" id="remove" data-id="${id}">Quitar a ${esc(p.tag)} del tracker</button>`;
+}
+
+// ---- Fase 2: evolución y head to head
+let chart = null;
+function drawEvolution(id) {
+  chart?.destroy();
+  chart = null;
+  const canvas = $("#evolution");
+  if (!canvas) return;
+  const rs = data.results.filter((r) => r.player_id === id && counts(r)).sort((a, b) => a.start_at - b.start_at);
+  $("#evolution-empty").classList.toggle("hidden", rs.length >= 2);
+  canvas.parentElement.classList.toggle("hidden", rs.length < 2);
+  if (rs.length < 2) return;
+  const line = (label, key, color) => ({ label, data: rs.map((r) => Number(r[key].toFixed(2))), borderColor: color, backgroundColor: color, borderWidth: 2, pointRadius: 3, pointHitRadius: 12, tension: 0.25 });
+  chart = new Chart(canvas, {
+    type: "line",
+    data: { labels: rs.map((r) => r.date), datasets: [line("SPR", "spr", "#9a9aa6"), line("Mérito", "merit", "#feba17")] },
+    options: {
+      maintainAspectRatio: false, animation: false, interaction: { mode: "index", intersect: false },
+      plugins: {
+        legend: { labels: { color: "#f4f3ef", boxWidth: 12 } },
+        tooltip: { callbacks: { title: (items) => `${rs[items[0].dataIndex].tournament} (${rs[items[0].dataIndex].date})` } },
+      },
+      scales: {
+        x: { ticks: { color: "#9a9aa6", maxRotation: 0, autoSkipPadding: 24 }, grid: { display: false } },
+        y: { ticks: { color: "#9a9aa6" }, grid: { color: (c) => c.tick.value === 0 ? "rgba(244,243,239,.35)" : "rgba(244,243,239,.08)" } },
+      },
+    },
+  });
+}
+
+const setsCache = new Map(); // id -> { sets, done, error, loading }
+let rivalQuery = "";
+async function loadSets(id, refresh = false) {
+  let st = setsCache.get(id);
+  if (st?.loading || (st && !refresh)) return;
+  st = { sets: st?.sets ?? [], done: false, error: null, loading: true };
+  setsCache.set(id, st);
+  paintRivals(id);
+  try {
+    let r = await api(`/players/${id}/sets`);
+    Object.assign(st, r);
+    paintRivals(id);
+    if (!r.done || refresh) {
+      let done = false;
+      do {
+        ({ done } = await api(`/players/${id}/sets`, "POST"));
+        r = await api(`/players/${id}/sets`);
+        if (setsCache.get(id) !== st) return;
+        Object.assign(st, r);
+        paintRivals(id);
+      } while (!done);
+    }
+  } catch (e) { st.error = e.message; }
+  st.loading = false;
+  paintRivals(id);
+}
+
+function paintRivals(id) {
+  const box = $("#rivals");
+  if (!box || Number(box.dataset.id) !== id) return;
+  const st = setsCache.get(id);
+  if (!st) return;
+  const by = new Map();
+  for (const s of st.sets) {
+    if (!inRange(s) || (s.entrants ?? 0) < minEntrants) continue;
+    let x = by.get(s.opponent_id);
+    if (!x) by.set(s.opponent_id, x = { tag: s.opponent_tag, w: 0, l: 0, last: s.date });
+    s.won ? x.w++ : x.l++;
+  }
+  const all = [...by.values()].sort((a, b) => (b.w + b.l) - (a.w + a.l) || a.tag.localeCompare(b.tag, "es"));
+  const hard = all.filter((x) => x.w + x.l >= 2 && x.l > x.w).sort((a, b) => (b.l - b.w) - (a.l - a.w) || b.l - a.l).slice(0, 5);
+  const shown = all.filter((x) => x.tag.toLowerCase().includes(rivalQuery.toLowerCase())).slice(0, 50);
+  const row = (x, kind) => `<div class="flex items-baseline gap-3 border-b border-zinc-800 py-2 text-sm" data-${kind}="${esc(x.tag)}">
+    <span class="min-w-0 flex-1 truncate">${esc(x.tag)}</span>
+    <span class="text-xs text-zinc-500">${esc(x.last)}</span>
+    <span class="w-14 text-right tabular-nums ${x.w > x.l ? "text-emerald-400" : x.w < x.l ? "text-rose-400" : "text-zinc-400"}">${x.w} - ${x.l}</span></div>`;
+  const status = st.error
+    ? `<p class="mt-3 text-sm text-rose-400">${esc(st.error)} <button type="button" class="btn2 ml-2" data-retry="${id}">Reintentar</button></p>`
+    : st.loading && !st.done ? `<p class="mt-3 text-sm text-zinc-500">Bajando sus sets de start.gg (${st.sets.length} hasta ahora)...</p>` : "";
+  const focused = document.activeElement?.id === "rival-search";
+  box.innerHTML = `<h2 class="font-medium">Rivales que se le atoran</h2>${status}
+    ${hard.length ? hard.map((x) => row(x, "hard")).join("") : st.done ? `<p class="mt-3 text-sm text-zinc-500">Nadie le lleva ventaja con 2 sets o más en estas fechas.</p>` : ""}
+    <h2 class="mt-10 font-medium">Head to head</h2>
+    ${all.length ? `<input id="rival-search" class="mt-3 w-full sm:w-64" placeholder="Buscar rival" value="${esc(rivalQuery)}">
+      <div class="mt-2">${shown.map((x) => row(x, "h2h")).join("") || `<p class="py-4 text-sm text-zinc-500">Ningún rival con ese nombre.</p>`}</div>`
+    : st.done ? `<p class="mt-3 text-sm text-zinc-500">No hay sets en estas fechas.</p>` : ""}`;
+  if (focused) { const i = $("#rival-search"); i?.focus(); i?.setSelectionRange(i.value.length, i.value.length); }
+}
+
+function hydratePlayer(id) {
+  drawEvolution(id);
+  const p = data.players.find((x) => x.id === id);
+  if (!p || isPending(p)) return;
+  if (setsCache.has(id)) paintRivals(id); else loadSets(id);
 }
 
 function rules() {
@@ -198,6 +297,7 @@ function render() {
   const h = location.hash;
   const m = h.match(/^#\/player\/(\d+)$/);
   $("#view").innerHTML = h === "#/reglas" ? rules() : m ? player(Number(m[1])) : home();
+  if (m) hydratePlayer(Number(m[1]));
 }
 addEventListener("hashchange", () => data && render());
 
@@ -238,6 +338,7 @@ document.addEventListener("change", (e) => {
   }
 });
 document.addEventListener("input", (e) => {
+  if (e.target.id === "rival-search") { rivalQuery = e.target.value; paintRivals(Number($("#rivals").dataset.id)); }
   if (e.target.id !== "search") return;
   const q = e.target.value.trim().toLowerCase();
   document.querySelectorAll("[data-character]").forEach((r) => r.classList.toggle("hidden", !r.dataset.character.toLowerCase().includes(q)));
@@ -245,11 +346,12 @@ document.addEventListener("input", (e) => {
 document.addEventListener("click", async (e) => {
   const t = e.target.closest("button");
   if (!t) return;
+  if (t.dataset.retry) { setsCache.delete(Number(t.dataset.retry)); loadSets(Number(t.dataset.retry)); }
   if (t.dataset.preset !== undefined) { from = t.dataset.preset ? monthsAgo(+t.dataset.preset) : ""; to = ""; render(); }
   if (t.id === "logout") { await api("/logout", "POST"); data = null; showLogin(); }
-  if (t.id === "sync") { t.disabled = true; await act(() => api(`/players/${t.dataset.id}/sync`, "POST"), "Actualizado"); t.disabled = false; }
+  if (t.id === "sync") { t.disabled = true; await act(() => api(`/players/${t.dataset.id}/sync`, "POST"), "Actualizado"); t.disabled = false; loadSets(Number(t.dataset.id), true); }
   if (t.id === "remove" && confirm("Se borran sus torneos y lo que haya editado el staff. ¿Seguimos?")) {
-    await act(async () => { await api(`/players/${t.dataset.id}`, "DELETE"); location.hash = "#/"; }, "Player eliminado");
+    await act(async () => { await api(`/players/${t.dataset.id}`, "DELETE"); setsCache.clear(); location.hash = "#/"; }, "Player eliminado");
   }
 });
 
