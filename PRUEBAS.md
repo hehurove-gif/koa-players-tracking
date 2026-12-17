@@ -90,3 +90,4 @@ node test/fase4.e2e.cjs
 | 6 | "Volver al ranking oficial" lo restaura; simular no guarda resultados ni reglas |
 | 7 | Parámetros inválidos se rechazan (desconocidos, posición y seed a la vez, peso fuera de rango) |
 | 8 | Sin scroll horizontal en celular |
+| 9 | Cada parámetro muestra si está activo o apagado, y hay una explicación de Puntos, Mérito y SPR |

@@ -36,23 +36,55 @@ async function runSim() {
   }
   render();
 }
+const PARAM_INFO = {
+  position: "Qué tan lejos llegó en el bracket. Ganar vale 10, salir a la primera ronda vale 0.",
+  seed: "Si rindió más o menos de lo que esperaba su seed (el SPR). Es la base del mérito.",
+  tier: "Ajusta el mérito según qué tan fuerte es su personaje en la tierlist (UltRank).",
+  difficulty: "Ajusta el mérito según qué tan difícil es jugar su personaje.",
+  honesty: "Ajusta el mérito según qué tan \"robón\" es su personaje.",
+};
 function paramsPanel() {
   const off = (k) => sim.off.has(k);
   const locked = (k) => (k === "position" && off("seed")) || (k === "seed" && off("position")) || (["tier", "difficulty", "honesty"].includes(k) && off("seed"));
   const w = sim.weight ?? Math.round((data.rules.weights?.position ?? 0.7) * 100);
+  const noWeight = off("position") || off("seed");
+  const toggle = ([k, l]) => `<label class="relative flex items-start gap-3 rounded-md border p-3 ${locked(k) ? "border-zinc-800 opacity-40" : off(k) ? "cursor-pointer border-zinc-800" : "cursor-pointer border-ember/50 bg-ember/5"}">
+      <span class="relative mt-0.5 block h-5 w-9 shrink-0">
+        <input type="checkbox" role="switch" class="peer absolute inset-0 z-10 m-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed" data-param="${k}" ${off(k) ? "" : "checked"} ${locked(k) ? "disabled" : ""}>
+        <span class="block h-full w-full rounded-full bg-zinc-700 transition-colors peer-checked:bg-ember"></span>
+        <span class="absolute left-0.5 top-0.5 size-4 rounded-full bg-white transition-transform peer-checked:translate-x-4"></span>
+      </span>
+      <span class="min-w-0"><span class="flex items-center gap-2 text-sm font-medium ${off(k) ? "text-zinc-500" : "text-zinc-100"}">${l}<span class="text-[10px] font-normal uppercase tracking-wide ${locked(k) ? "text-zinc-600" : off(k) ? "text-rose-400" : "text-emerald-400"}">${locked(k) ? "sin efecto" : off(k) ? "apagado" : "activo"}</span></span>
+      <span class="mt-0.5 block text-xs text-zinc-500">${PARAM_INFO[k]}</span></span></label>`;
   return `<details id="params" class="mt-4 rounded-md border ${simActive() ? "border-ember/60" : "border-zinc-800"} p-3" ${simActive() || paramsOpen ? "open" : ""}>
-    <summary class="cursor-pointer text-sm text-zinc-300">Parámetros del ranking${simActive() ? ' <span class="text-ember">· simulación</span>' : ""}</summary>
-    <div class="mt-3 flex flex-wrap gap-2">${PARAMS.map(([k, l]) => `<label class="flex items-center gap-2 rounded-md border border-zinc-700 px-3 py-2 text-sm ${locked(k) ? "opacity-40" : "cursor-pointer"} ${off(k) ? "text-zinc-500" : "text-zinc-200"}">
-      <input type="checkbox" data-param="${k}" ${off(k) ? "" : "checked"} ${locked(k) ? "disabled" : ""}> ${l}</label>`).join("")}</div>
-    <label class="mt-4 grid gap-1 text-xs text-zinc-500 sm:max-w-md">
-      <span>Posición <b id="sim-weight-label" class="text-zinc-300">${w}%</b> · mérito <b id="sim-merit-label" class="text-zinc-300">${100 - w}%</b></span>
-      <input id="sim-weight" type="range" min="0" max="100" step="5" value="${w}" class="accent-[#feba17]" ${off("position") || off("seed") ? "disabled" : ""}></label>
-    <p class="mt-3 text-xs text-zinc-500">Tierlist, dificultad y honestidad ajustan el SPR, así que sin seed no tienen efecto. Esto solo cambia lo que ves aquí: no guarda nada ni toca las Reglas.</p>
+    <summary class="cursor-pointer text-sm text-zinc-300">Parámetros del ranking${simActive() ? ' <span class="text-ember">· simulación</span>' : ' <span class="text-xs text-zinc-500">· enciende o apaga lo que cuenta</span>'}</summary>
+    <p class="mt-3 text-xs text-zinc-500">Apaga un parámetro para ver cómo cambiaría el ranking sin él. Junto al lugar aparece ▲ o ▼ con lo que sube o baja contra el ranking oficial. Es solo una vista: no guarda nada ni cambia las Reglas.</p>
+    <div class="mt-3 grid gap-2 sm:grid-cols-2">${PARAMS.map(toggle).join("")}</div>
+    <div class="mt-4 rounded-md border border-zinc-800 p-3 sm:max-w-md ${noWeight ? "opacity-40" : ""}">
+      <p class="text-xs text-zinc-500">Peso en los puntos</p>
+      <div class="mt-1 flex items-baseline justify-between text-sm"><span>Posición <b id="sim-weight-label" class="text-ember">${noWeight ? (off("seed") ? 100 : 0) : w}%</b></span><span>Mérito <b id="sim-merit-label" class="text-ember">${100 - (noWeight ? (off("seed") ? 100 : 0) : w)}%</b></span></div>
+      <input id="sim-weight" type="range" min="0" max="100" step="5" value="${w}" class="mt-2 w-full accent-[#feba17]" ${noWeight ? "disabled" : ""} aria-label="Peso de la posición en los puntos">
+      <p class="mt-1 text-xs text-zinc-500">${noWeight ? "Con " + (off("seed") ? "Seed / SPR" : "Posición") + " apagado el peso queda fijo." : "Oficial: " + Math.round((data.rules.weights?.position ?? 0.7) * 100) + "% posición."}</p>
+    </div>
     ${simActive() ? `<button type="button" class="btn2 mt-3" id="sim-reset">Volver al ranking oficial</button>` : ""}
   </details>`;
 }
+const METRICS = [
+  ["points", "Puntos", "0 a 10", "El puntaje final del ranking. Es el promedio por torneo de la posición (qué tan lejos llegó) y el mérito (qué tanto superó su seed), con el peso de las Reglas: 70% posición y 30% mérito."],
+  ["merit", "Mérito", "se suma o resta", "El SPR ajustado por el personaje. Si el SPR es positivo se multiplica por la dificultad del personaje (tierlist, dificultad, honestidad); si es negativo se divide. Los personajes fáciles o muy fuertes pesan menos."],
+  ["spr", "SPR", "rondas", "Seed Performance Rating: rondas de diferencia entre lo que se esperaba por su seed y donde quedó. +3 es terminar 3 rondas arriba de su seed; 0 es cumplir; -2 es quedar 2 rondas abajo. Es el dato crudo, sin personaje."],
+];
+function glossary() {
+  return `<details id="glossary" class="mt-4 rounded-md border border-zinc-800 p-3" ${glossaryOpen ? "open" : ""}>
+    <summary class="cursor-pointer text-sm text-zinc-300">¿Qué significan Puntos, Mérito y SPR?</summary>
+    <div class="mt-3 grid gap-2 sm:grid-cols-3">${METRICS.map(([k, name, unit, text]) => `<div class="rounded-md border p-3 ${order === k ? "border-ember/60" : "border-zinc-800"}">
+      <p class="flex items-baseline justify-between gap-2 text-sm font-medium">${name}<span class="text-[10px] font-normal uppercase tracking-wide ${order === k ? "text-ember" : "text-zinc-500"}">${order === k ? "ordenando por esto" : unit}</span></p>
+      <p class="mt-1 text-xs leading-relaxed text-zinc-400">${text}</p></div>`).join("")}</div>
+  </details>`;
+}
+let glossaryOpen = false;
 let paramsOpen = false;
-document.addEventListener("toggle", (e) => { if (e.target.id === "params") paramsOpen = e.target.open; }, true);
+document.addEventListener("toggle", (e) => { if (e.target.id === "params") paramsOpen = e.target.open; if (e.target.id === "glossary") glossaryOpen = e.target.open; }, true);
 const isPending = (p) => p.startgg_user_id.startsWith("pending:");
 
 // Baja el historial de los players del roster que todavía no lo tienen, uno por uno.
@@ -179,13 +211,14 @@ function home() {
   return `<h1 class="mb-4 text-3xl font-semibold">Ranking de rendimiento</h1>
     ${period()}
     <div class="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
-      <label class="flex items-center gap-2 text-sm text-zinc-400">Ordenar por<select id="order">${opt("points", "Puntos")}${opt("merit", "Mérito")}${opt("spr", "SPR")}</select></label>
+      <label class="flex items-center gap-2 text-sm text-zinc-400">Ordenar por<select id="order">${opt("points", "Puntos (posición + mérito)")}${opt("merit", "Mérito (SPR con personaje)")}${opt("spr", "SPR (solo seed vs. lugar)")}</select></label>
       <label class="flex items-center gap-2 text-sm text-zinc-400">Mínimo de torneos<input id="min-t" type="number" min="1" class="w-16" value="${min}"></label>
       ${sizeFilter()}
     </div>
+    ${glossary()}
     ${paramsPanel()}
     <div class="${cols} mt-6 border-b border-zinc-700 pb-2 text-xs text-zinc-500">
-      <span>#</span><span>Player</span><span class="text-right"><span class="sm:hidden">T</span><span class="hidden sm:inline">Torneos</span></span><span class="hidden text-right sm:block">SPR</span><span class="hidden text-right sm:block">Mérito</span><span class="text-right">Puntos</span></div>
+      <span>#</span><span>Player</span><span class="text-right"><span class="sm:hidden">T</span><span class="hidden sm:inline">Torneos</span></span><span class="hidden text-right sm:block" title="SPR: rondas arriba o abajo de su seed">SPR</span><span class="hidden text-right sm:block" title="Mérito: SPR ajustado por personaje">Mérito</span><span class="text-right" title="Puntos: promedio de posición y mérito, de 0 a 10">Puntos</span></div>
     <div id="ranked">${rows || `<p class="py-8 text-center text-sm text-zinc-500">Nadie tiene ${min} ${min === 1 ? "torneo" : "torneos"} que cuenten con estos filtros. Amplía el periodo o baja el mínimo.</p>`}</div>
     ${rest.length ? `<h2 class="mt-10 text-sm text-zinc-500">Sin suficientes torneos en este periodo</h2><div id="unranked">${rest.map((x) => row(x, null)).join("")}</div>` : ""}
     <h2 class="mt-12 text-xl font-semibold">Contendientes</h2>

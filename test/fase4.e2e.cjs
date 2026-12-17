@@ -49,6 +49,9 @@ const check = (ok, what) => { console.log((ok ? 'PASA  ' : 'FALLA ') + what); if
     check(official[0] === A && official[1] === B, 'ranking oficial: primero el que gana, luego el que rompe su seed');
     check(await p.locator('[data-delta]').count() === 0, 'sin simulación no se muestran cambios de lugar');
     await p.click('#params summary');
+    check(await p.locator('#glossary').count() === 1, 'hay una explicación de Puntos, Mérito y SPR');
+    await p.click('#glossary summary');
+    check((await p.locator('#glossary').innerText()).includes('Seed Performance Rating'), 'la explicación define el SPR');
     check(await p.locator('[data-param]:checked').count() === 5, 'los 5 parámetros empiezan activados');
 
     await toggle('position');
@@ -72,6 +75,10 @@ const check = (ok, what) => { console.log((ok ? 'PASA  ' : 'FALLA ') + what); if
     check(Math.abs(parts[0] * parts[1] * parts[2] - full) < 1e-9, 'tierlist, dificultad y honestidad se apagan por separado');
     check(await mult('tier,difficulty,honesty') === 1, 'con los tres apagados el multiplicador es 1');
 
+    await toggle('honesty');
+    const box = (await p.locator('#params').innerText()).toLowerCase();
+    check(box.includes('apagado') && box.includes('activo'), 'cada parámetro dice si está activo o apagado');
+    await toggle('honesty');
     await p.locator('#sim-weight').fill('0'); await settle();
     check((await rows())[0] === B, 'el control de peso reordena el ranking');
     check((await p.locator('#params summary').innerText()).includes('simulación'), 'se avisa que es una simulación');
