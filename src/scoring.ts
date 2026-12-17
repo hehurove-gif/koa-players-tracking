@@ -32,6 +32,20 @@ export function multiplier(rules: Rules, character: string | null): number {
 export const merit = (sprValue: number, mult: number) =>
   sprValue >= 0 ? sprValue * mult : sprValue / mult;
 
+export const PARAMS = ["position", "seed", "tier", "difficulty", "honesty"] as const;
+export type Param = (typeof PARAMS)[number];
+
+/** Copia de las reglas con parámetros apagados, para simular el ranking. No modifica lo guardado. */
+export function withParams(rules: Rules, off: ReadonlySet<Param>, positionWeight?: number): Rules {
+  const out = structuredClone(rules);
+  for (const g of ["tier", "difficulty", "honesty"] as const)
+    if (off.has(g)) for (const k of Object.keys(out.multipliers[g])) out.multipliers[g][k] = 1;
+  if (positionWeight !== undefined) out.weights = { position: positionWeight };
+  if (off.has("seed")) out.weights = { position: 1 };
+  else if (off.has("position")) out.weights = { position: 0 };
+  return out;
+}
+
 /** La versión vigente en la fecha del torneo (YYYY-MM-DD). */
 export function rulesFor(rulesets: Ruleset[], date: string): Rules {
   const sorted = [...rulesets].sort((a, b) => a.effective_from.localeCompare(b.effective_from));

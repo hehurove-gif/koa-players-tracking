@@ -15,6 +15,44 @@ let minEntrants = 0;
 let minTournaments = 3;
 let from = "", to = "", order = "points", koaOnly = false;
 let filling = false;
+// Fase 4: simulación del ranking. `results` es null mientras se usan las reglas guardadas.
+const PARAMS = [["position", "Posición"], ["seed", "Seed / SPR"], ["tier", "Tierlist"], ["difficulty", "Dificultad"], ["honesty", "Honestidad"]];
+const sim = { off: new Set(), weight: null, results: null, req: 0 };
+const simActive = () => sim.off.size > 0 || sim.weight !== null;
+async function runSim() {
+  const req = ++sim.req;
+  if (!simActive()) { sim.results = null; return render(); }
+  const q = new URLSearchParams();
+  if (sim.off.size) q.set("off", [...sim.off].join(","));
+  if (sim.weight !== null) q.set("weight", String(sim.weight / 100));
+  try {
+    const r = await api("/data?" + q);
+    if (req !== sim.req) return;
+    sim.results = r.results;
+  } catch (e) {
+    if (req !== sim.req) return;
+    sim.off.clear(); sim.weight = null; sim.results = null;
+    toast(e.message);
+  }
+  render();
+}
+function paramsPanel() {
+  const off = (k) => sim.off.has(k);
+  const locked = (k) => (k === "position" && off("seed")) || (k === "seed" && off("position")) || (["tier", "difficulty", "honesty"].includes(k) && off("seed"));
+  const w = sim.weight ?? Math.round((data.rules.weights?.position ?? 0.7) * 100);
+  return `<details id="params" class="mt-4 rounded-md border ${simActive() ? "border-ember/60" : "border-zinc-800"} p-3" ${simActive() || paramsOpen ? "open" : ""}>
+    <summary class="cursor-pointer text-sm text-zinc-300">Parámetros del ranking${simActive() ? ' <span class="text-ember">· simulación</span>' : ""}</summary>
+    <div class="mt-3 flex flex-wrap gap-2">${PARAMS.map(([k, l]) => `<label class="flex items-center gap-2 rounded-md border border-zinc-700 px-3 py-2 text-sm ${locked(k) ? "opacity-40" : "cursor-pointer"} ${off(k) ? "text-zinc-500" : "text-zinc-200"}">
+      <input type="checkbox" data-param="${k}" ${off(k) ? "" : "checked"} ${locked(k) ? "disabled" : ""}> ${l}</label>`).join("")}</div>
+    <label class="mt-4 grid gap-1 text-xs text-zinc-500 sm:max-w-md">
+      <span>Posición <b id="sim-weight-label" class="text-zinc-300">${w}%</b> · mérito <b id="sim-merit-label" class="text-zinc-300">${100 - w}%</b></span>
+      <input id="sim-weight" type="range" min="0" max="100" step="5" value="${w}" class="accent-[#feba17]" ${off("position") || off("seed") ? "disabled" : ""}></label>
+    <p class="mt-3 text-xs text-zinc-500">Tierlist, dificultad y honestidad ajustan el SPR, así que sin seed no tienen efecto. Esto solo cambia lo que ves aquí: no guarda nada ni toca las Reglas.</p>
+    ${simActive() ? `<button type="button" class="btn2 mt-3" id="sim-reset">Volver al ranking oficial</button>` : ""}
+  </details>`;
+}
+let paramsOpen = false;
+document.addEventListener("toggle", (e) => { if (e.target.id === "params") paramsOpen = e.target.open; }, true);
 const isPending = (p) => p.startgg_user_id.startsWith("pending:");
 
 // Baja el historial de los players del roster que todavía no lo tienen, uno por uno.
@@ -62,6 +100,7 @@ async function load() {
   $("#login").classList.add("hidden");
   $("#app").classList.remove("hidden");
   render();
+  if (simActive()) runSim();
   fillPending();
 }
 async function act(fn, ok) {
@@ -95,12 +134,17 @@ const sizeFilter = () => `<label class="flex items-center gap-2 text-sm text-zin
   <label class="flex items-center gap-2 text-sm text-zinc-400"><input id="koa-only" type="checkbox" ${koaOnly ? "checked" : ""}> Solo torneos KOA</label>`;
 
 function home() {
-  const stats = data.players.map((p) => {
-    const rs = data.results.filter((r) => r.player_id === p.id && counts(r));
+  const statsOf = (results) => data.players.map((p) => {
+    const rs = results.filter((r) => r.player_id === p.id && counts(r));
     return { p, n: rs.length, koa: rs.filter((r) => r.koa).length, spr: avg(rs.map((r) => r.spr)), merit: avg(rs.map((r) => r.merit)), points: avg(rs.map((r) => r.points)) };
   });
+  const stats = statsOf(sim.results ?? data.results);
   const min = Math.max(1, minTournaments);
   const byOrder = (a, b) => b[order] - a[order] || b.n - a.n || a.p.tag.localeCompare(b.p.tag, "es");
+  const positions = (list) => {
+    let at = 0;
+    return new Map(list.map((x, i) => { if (!i || x[order].toFixed(6) !== list[i - 1][order].toFixed(6)) at = i + 1; return [x.p.id, at]; }));
+  };
   const roster = stats.filter((x) => !x.p.contender);
   const ranked = roster.filter((x) => x.n >= min).sort(byOrder);
   const rest = roster.filter((x) => x.n < min);
@@ -115,15 +159,21 @@ function home() {
     }
     return parts.join(" · ");
   };
+  const official = sim.results && positions(statsOf(data.results).filter((x) => !x.p.contender && x.n >= min).sort(byOrder));
+  const moved = (x, pos) => {
+    if (!official || !pos) return "";
+    const d = official.get(x.p.id) - pos;
+    return `<span data-delta="${d}" class="block font-sans text-[10px] ${d > 0 ? "text-emerald-400" : d < 0 ? "text-rose-400" : "text-zinc-600"}">${d > 0 ? "▲" + d : d < 0 ? "▼" + -d : "="}</span>`;
+  };
   const row = (x, pos) => `<a href="#/player/${x.p.id}" data-row="${esc(x.p.tag)}" class="${cols} border-b border-zinc-800 py-3 hover:bg-zinc-900">
-      <span class="font-display text-xl tabular-nums ${pos && pos <= 3 ? "text-ember" : "text-zinc-500"}">${pos ?? ""}</span>
+      <span class="font-display text-xl tabular-nums ${pos && pos <= 3 ? "text-ember" : "text-zinc-500"}">${pos ?? ""}${moved(x, pos)}</span>
       <span class="flex min-w-0 items-center gap-2 sm:gap-3">${icon(x.p.main, "size-8 sm:size-10")}<span class="min-w-0"><span class="block truncate font-medium">${esc(x.p.tag)}</span><span class="block text-xs text-zinc-500">${esc(sub(x))}</span></span></span>
       <span class="text-right text-sm text-zinc-400">${x.n}</span>
       <span class="hidden text-right tabular-nums sm:block ${tone(x.spr)}">${fmt(x.spr)}</span>
       <span class="hidden text-right tabular-nums sm:block ${tone(x.merit)}">${fmt(x.merit)}</span>
       <span class="text-right font-semibold tabular-nums">${pts(x.points)}</span></a>`;
-  let pos = 0;
-  const rows = ranked.map((x, i) => { if (!i || x[order].toFixed(6) !== ranked[i - 1][order].toFixed(6)) pos = i + 1; return row(x, pos); }).join("");
+  const pos = positions(ranked);
+  const rows = ranked.map((x) => row(x, pos.get(x.p.id))).join("");
   if (!data.players.length) return addForm() + `<p class="py-16 text-center text-sm text-zinc-500">Todavía no hay players. Pega arriba el link de su perfil de start.gg.</p>`;
   const opt = (v, l) => `<option value="${v}" ${order === v ? "selected" : ""}>${l}</option>`;
   return `<h1 class="mb-4 text-3xl font-semibold">Ranking de rendimiento</h1>
@@ -133,6 +183,7 @@ function home() {
       <label class="flex items-center gap-2 text-sm text-zinc-400">Mínimo de torneos<input id="min-t" type="number" min="1" class="w-16" value="${min}"></label>
       ${sizeFilter()}
     </div>
+    ${paramsPanel()}
     <div class="${cols} mt-6 border-b border-zinc-700 pb-2 text-xs text-zinc-500">
       <span>#</span><span>Player</span><span class="text-right"><span class="sm:hidden">T</span><span class="hidden sm:inline">Torneos</span></span><span class="hidden text-right sm:block">SPR</span><span class="hidden text-right sm:block">Mérito</span><span class="text-right">Puntos</span></div>
     <div id="ranked">${rows || `<p class="py-8 text-center text-sm text-zinc-500">Nadie tiene ${min} ${min === 1 ? "torneo" : "torneos"} que cuenten con estos filtros. Amplía el periodo o baja el mínimo.</p>`}</div>
@@ -364,6 +415,8 @@ document.addEventListener("change", (e) => {
   if (t.id === "koa-only") { koaOnly = t.checked; render(); }
   if (t.id === "min-t") { minTournaments = Math.max(1, Math.floor(Number(t.value)) || 1); render(); }
   if (t.id === "min") { minEntrants = Math.max(0, Number(t.value) || 0); render(); }
+  if (t.dataset?.param) { t.checked ? sim.off.delete(t.dataset.param) : sim.off.add(t.dataset.param); runSim(); }
+  if (t.id === "sim-weight") { sim.weight = Number(t.value); runSim(); }
   const row = t.closest?.("[data-event]");
   if (row && (t.matches("[data-char]") || t.matches("[data-excluded]"))) {
     const id = location.hash.match(/\d+/)[0];
@@ -372,6 +425,7 @@ document.addEventListener("change", (e) => {
 });
 document.addEventListener("input", (e) => {
   if (e.target.id === "rival-search") { rivalQuery = e.target.value; paintRivals(Number($("#rivals").dataset.id)); }
+  if (e.target.id === "sim-weight") { $("#sim-weight-label").textContent = e.target.value + "%"; $("#sim-merit-label").textContent = 100 - e.target.value + "%"; }
   if (e.target.id !== "search") return;
   const q = e.target.value.trim().toLowerCase();
   document.querySelectorAll("[data-character]").forEach((r) => r.classList.toggle("hidden", !r.dataset.character.toLowerCase().includes(q)));
@@ -387,6 +441,7 @@ document.addEventListener("click", async (e) => {
     const msg = out ? `Entra al roster y ${sel.selectedOptions[0].textContent} pasa a contendientes. ¿Seguimos?` : "Entra al roster sin sacar a nadie. ¿Seguimos?";
     if (confirm(msg)) await act(() => api(`/players/${t.dataset.promote}/roster`, "POST", { contender: false, out }), "Cambio hecho");
   }
+  if (t.id === "sim-reset") { sim.off.clear(); sim.weight = null; runSim(); }
   if (t.dataset.retry) { setsCache.delete(Number(t.dataset.retry)); loadSets(Number(t.dataset.retry)); }
   if (t.dataset.preset !== undefined) { from = t.dataset.preset ? monthsAgo(+t.dataset.preset) : ""; to = ""; render(); }
   if (t.id === "logout") { await api("/logout", "POST"); data = null; showLogin(); }

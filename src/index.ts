@@ -1,7 +1,7 @@
 import { Hono, type Context } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { ensureSchema, getRulesets, saveResults, syncKoaEvents, syncSets } from "./db";
-import { merit, mexicoDate, multiplier, points, rulesFor, spr, type Rules } from "./scoring";
+import { merit, mexicoDate, multiplier, PARAMS, points, rulesFor, spr, withParams, type Param, type Rules } from "./scoring";
 import { fetchResults, findUser, parseUserSlug, type Fetcher } from "./startgg";
 
 type Env = { DB: D1Database; ASSETS: Fetcher_; BASE_PATH?: string; STARTGG_OWNER_ID?: string; STAFF_PASSWORD?: string; STARTGG_TOKEN?: string; STARTGG_URL?: string };
@@ -74,11 +74,17 @@ type ResultRow = { koa: number; player_id: number; event_id: string; tournament:
 
 app.get("/api/data", async (c) => {
   const db = c.env.DB;
+  // ?off=tier,honesty&weight=0.5 simula el ranking con otros parámetros; no guarda nada.
+  const off = new Set((c.req.query("off") ?? "").split(",").filter(Boolean));
+  if (![...off].every((k) => (PARAMS as readonly string[]).includes(k)) || (off.has("position") && off.has("seed"))) return fail(c, 400, "Parámetros inválidos");
+  const w = c.req.query("weight"), weight = w === undefined ? undefined : Number(w);
+  if (weight !== undefined && !(w !== "" && weight >= 0 && weight <= 1)) return fail(c, 400, "Parámetros inválidos");
   await refreshKoa(c.env);
   const [players, results, rulesets] = await Promise.all([
     db.prepare(`SELECT * FROM players ORDER BY tag COLLATE NOCASE`).all<PlayerRow>(),
     db.prepare(`SELECT *, EXISTS (SELECT 1 FROM koa_events k WHERE k.event_id = results.event_id) AS koa FROM results ORDER BY start_at DESC`).all<ResultRow>(),
-    getRulesets(db),
+    getRulesets(db).then((sets) => off.size || weight !== undefined
+      ? sets.map((s) => ({ ...s, data: withParams(s.data, off as Set<Param>, weight) })) : sets),
   ]);
   const mains = new Map(players.results.map((p) => [p.id, p.main]));
   return c.json({

@@ -71,3 +71,22 @@ node test/fase3.e2e.cjs
 | 5 | Contendientes: se agregan aparte, muestran sus torneos KOA y a cuántos del roster les va mejor |
 | 6 | Cambio de jugador: uno entra y otro sale en la misma operación, sin perder historial |
 | 7 | Sin scroll horizontal en celular |
+
+## Fase 4
+
+Primero los planes de Fase 1, 2 y 3, sin cambios. Después:
+
+```bash
+node test/fase4.e2e.cjs
+```
+
+| # | Qué se prueba |
+|---|---|
+| 1 | La simulación solo se lee con sesión |
+| 2 | Apagar posición deja el ranking solo por mérito y muestra cuántos lugares subió o bajó cada player |
+| 3 | Apagar seed / SPR deja el ranking solo por posición y bloquea los multiplicadores de personaje |
+| 4 | Tierlist, dificultad y honestidad se apagan por separado |
+| 5 | El control de peso posición / mérito reordena el ranking |
+| 6 | "Volver al ranking oficial" lo restaura; simular no guarda resultados ni reglas |
+| 7 | Parámetros inválidos se rechazan (desconocidos, posición y seed a la vez, peso fuera de rango) |
+| 8 | Sin scroll horizontal en celular |
