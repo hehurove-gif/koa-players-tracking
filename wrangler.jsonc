@@ -4,6 +4,8 @@
   "compatibility_date": "2026-06-01",
   "assets": { "directory": "public", "binding": "ASSETS", "run_worker_first": ["/api/*", "/esports/*"] },
   "workers_dev": true,
+  // ID público de la cuenta de start.gg de KOA: sirve para saber qué torneos son de KOA.
+  "vars": { "STARTGG_OWNER_ID": "3142802" },
   // Dentro de la web de eSports: estas rutas son más específicas que /esports, así que las atiende este Worker.
   "routes": [
     { "pattern": "koa-hub.com/esports/tracker", "zone_name": "koa-hub.com" },

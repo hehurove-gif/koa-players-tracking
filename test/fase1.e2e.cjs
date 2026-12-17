@@ -53,6 +53,7 @@ const check = (ok, what) => { console.log((ok ? 'PASA  ' : 'FALLA ') + what); if
     check(await p.locator('#ranked [data-row]').count() === roster.length, 'con mínimo de 1 entran todos');
     let dd = await p.evaluate(() => fetch('/api/data').then(r => r.json()));
     const avgOf = (tag) => { const id = dd.players.find(x => x.tag === tag).id; const rs = dd.results.filter(r => r.player_id === id && r.spr !== null); return rs.reduce((s, r) => s + r.merit, 0) / rs.length; };
+    await p.selectOption('#order', 'merit');
     let order = await p.locator('#ranked [data-row]').evaluateAll(es => es.map(e => e.dataset.row));
     check(order.every((tag, i) => !i || avgOf(order[i-1]) >= avgOf(tag) - 1e-9), 'el ranking va de mayor a menor mérito');
     await set('#from', '2026-11-25'); await set('#to', '2026-12-02');

@@ -145,3 +145,39 @@ export async function fetchSets(token: string, userId: string, startPage: number
   }
   return { sets, nextPage: startPage + maxPages };
 }
+
+type TournamentPage = { pageInfo: { totalPages: number }; nodes: ({ events: ({ id: number } | null)[] | null } | null)[] | null } | null;
+
+/**
+ * IDs de los eventos de torneos de KOA: los creados por su cuenta más los de su calendario
+ * de start.gg (ahí están, por ejemplo, los INTER KOA SMASH). Misma regla que la web de eSports.
+ */
+export async function fetchKoaEventIds(token: string, ownerId: string, f: Fetcher): Promise<string[]> {
+  const ids = new Set<string>();
+  for (let page = 1; page <= 6; page++) {
+    const data = await gql<{ tournaments: TournamentPage; calendario: { tournaments: TournamentPage } | null }>(
+      token,
+      `query KoaEventos($ownerId: ID!, $page: Int!) {
+        tournaments(query: { page: $page, perPage: 50, filter: { ownerId: $ownerId, published: true } }) {
+          pageInfo { totalPages }
+          nodes { events { id } }
+        }
+        calendario: user(id: $ownerId) {
+          tournaments(query: { page: $page, perPage: 50 }) {
+            pageInfo { totalPages }
+            nodes { events { id } }
+          }
+        }
+      }`,
+      { ownerId, page }, f,
+    );
+    let pages = 0;
+    for (const block of [data.tournaments, data.calendario?.tournaments ?? null]) {
+      if (!block) continue;
+      pages = Math.max(pages, block.pageInfo.totalPages);
+      for (const t of block.nodes ?? []) for (const e of t?.events ?? []) if (e) ids.add(String(e.id));
+    }
+    if (page >= pages) break;
+  }
+  return [...ids];
+}

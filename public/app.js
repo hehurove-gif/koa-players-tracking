@@ -13,7 +13,7 @@ const icon = (name, size) => Object.hasOwn(ICONS, name ?? "")
 let data = null;
 let minEntrants = 0;
 let minTournaments = 3;
-let from = "", to = "", order = "merit";
+let from = "", to = "", order = "points", koaOnly = false;
 let filling = false;
 const isPending = (p) => p.startgg_user_id.startsWith("pending:");
 
@@ -71,7 +71,8 @@ async function act(fn, ok) {
 const fmt = (n, d = 1) => n === null ? "n/a" : (n > 0 ? "+" : "") + n.toFixed(d);
 const tone = (n) => n === null || n === 0 ? "text-zinc-400" : n > 0 ? "text-emerald-400" : "text-rose-400";
 const inRange = (r) => (!from || r.date >= from) && (!to || r.date <= to);
-const counts = (r) => r.spr !== null && !r.excluded && inRange(r) && (r.entrants ?? 0) >= minEntrants;
+const counts = (r) => r.spr !== null && !r.excluded && inRange(r) && (!koaOnly || r.koa) && (r.entrants ?? 0) >= minEntrants;
+const pts = (n) => n === null ? "n/a" : n.toFixed(1);
 const day = (d) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Mexico_City" }).format(d);
 function monthsAgo(n) {
   const [y, m, d] = day(new Date()).split("-").map(Number);
@@ -90,49 +91,74 @@ const charOptions = (selected, empty) => `<option value="">${esc(empty)}</option
   Object.keys(data.rules.characters).sort((a, b) => a.localeCompare(b, "es"))
     .map((c) => `<option ${c === selected ? "selected" : ""}>${esc(c)}</option>`).join("");
 const sizeFilter = () => `<label class="flex items-center gap-2 text-sm text-zinc-400">Mínimo de entrants
-  <input id="min" type="number" min="0" class="w-20" value="${minEntrants}"></label>`;
+  <input id="min" type="number" min="0" class="w-20" value="${minEntrants}"></label>
+  <label class="flex items-center gap-2 text-sm text-zinc-400"><input id="koa-only" type="checkbox" ${koaOnly ? "checked" : ""}> Solo torneos KOA</label>`;
 
 function home() {
   const stats = data.players.map((p) => {
     const rs = data.results.filter((r) => r.player_id === p.id && counts(r));
-    return { p, n: rs.length, spr: avg(rs.map((r) => r.spr)), merit: avg(rs.map((r) => r.merit)) };
+    return { p, n: rs.length, koa: rs.filter((r) => r.koa).length, spr: avg(rs.map((r) => r.spr)), merit: avg(rs.map((r) => r.merit)), points: avg(rs.map((r) => r.points)) };
   });
   const min = Math.max(1, minTournaments);
-  const ranked = stats.filter((x) => x.n >= min).sort((a, b) => b[order] - a[order] || b.n - a.n || a.p.tag.localeCompare(b.p.tag, "es"));
-  const rest = stats.filter((x) => x.n < min);
-  const cols = "grid grid-cols-[1.5rem_1fr_2rem_3.25rem_3.25rem] items-center gap-2 sm:grid-cols-[2rem_1fr_4rem_4rem_4rem] sm:gap-4";
+  const byOrder = (a, b) => b[order] - a[order] || b.n - a.n || a.p.tag.localeCompare(b.p.tag, "es");
+  const roster = stats.filter((x) => !x.p.contender);
+  const ranked = roster.filter((x) => x.n >= min).sort(byOrder);
+  const rest = roster.filter((x) => x.n < min);
+  const contenders = stats.filter((x) => x.p.contender).sort((a, b) => (b.n > 0) - (a.n > 0) || (b.n ? byOrder(a, b) : 0));
+  const cols = "grid grid-cols-[1.5rem_1fr_2rem_3rem] items-center gap-2 sm:grid-cols-[2rem_1fr_4rem_4rem_4rem_4rem] sm:gap-4";
+  const sub = (x) => {
+    const parts = [x.p.main || "Sin main"];
+    if (isPending(x.p)) parts.push("historial pendiente");
+    if (x.p.contender) {
+      parts.push(`${x.koa} KOA`);
+      if (x.n >= min && ranked.length) parts.push(`le va mejor que ${ranked.filter((r) => x[order] > r[order]).length} de ${ranked.length} del roster`);
+    }
+    return parts.join(" · ");
+  };
   const row = (x, pos) => `<a href="#/player/${x.p.id}" data-row="${esc(x.p.tag)}" class="${cols} border-b border-zinc-800 py-3 hover:bg-zinc-900">
       <span class="font-display text-xl tabular-nums ${pos && pos <= 3 ? "text-ember" : "text-zinc-500"}">${pos ?? ""}</span>
-      <span class="flex min-w-0 items-center gap-2 sm:gap-3">${icon(x.p.main, "size-8 sm:size-10")}<span class="min-w-0"><span class="block truncate font-medium">${esc(x.p.tag)}</span><span class="block truncate text-xs text-zinc-500">${esc(x.p.main || "Sin main")}${isPending(x.p) ? " · historial pendiente" : ""}</span></span></span>
+      <span class="flex min-w-0 items-center gap-2 sm:gap-3">${icon(x.p.main, "size-8 sm:size-10")}<span class="min-w-0"><span class="block truncate font-medium">${esc(x.p.tag)}</span><span class="block text-xs text-zinc-500">${esc(sub(x))}</span></span></span>
       <span class="text-right text-sm text-zinc-400">${x.n}</span>
-      <span class="text-right tabular-nums ${tone(x.spr)}">${fmt(x.spr)}</span>
-      <span class="text-right tabular-nums ${tone(x.merit)}">${fmt(x.merit)}</span></a>`;
+      <span class="hidden text-right tabular-nums sm:block ${tone(x.spr)}">${fmt(x.spr)}</span>
+      <span class="hidden text-right tabular-nums sm:block ${tone(x.merit)}">${fmt(x.merit)}</span>
+      <span class="text-right font-semibold tabular-nums">${pts(x.points)}</span></a>`;
   let pos = 0;
   const rows = ranked.map((x, i) => { if (!i || x[order].toFixed(6) !== ranked[i - 1][order].toFixed(6)) pos = i + 1; return row(x, pos); }).join("");
   if (!data.players.length) return addForm() + `<p class="py-16 text-center text-sm text-zinc-500">Todavía no hay players. Pega arriba el link de su perfil de start.gg.</p>`;
+  const opt = (v, l) => `<option value="${v}" ${order === v ? "selected" : ""}>${l}</option>`;
   return `<h1 class="mb-4 text-3xl font-semibold">Ranking de rendimiento</h1>
     ${period()}
     <div class="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
-      <label class="flex items-center gap-2 text-sm text-zinc-400">Ordenar por<select id="order">
-        <option value="merit" ${order === "merit" ? "selected" : ""}>Mérito</option><option value="spr" ${order === "spr" ? "selected" : ""}>SPR</option></select></label>
+      <label class="flex items-center gap-2 text-sm text-zinc-400">Ordenar por<select id="order">${opt("points", "Puntos")}${opt("merit", "Mérito")}${opt("spr", "SPR")}</select></label>
       <label class="flex items-center gap-2 text-sm text-zinc-400">Mínimo de torneos<input id="min-t" type="number" min="1" class="w-16" value="${min}"></label>
       ${sizeFilter()}
     </div>
     <div class="${cols} mt-6 border-b border-zinc-700 pb-2 text-xs text-zinc-500">
-      <span>#</span><span>Player</span><span class="text-right"><span class="sm:hidden">T</span><span class="hidden sm:inline">Torneos</span></span><span class="text-right">SPR</span><span class="text-right">Mérito</span></div>
-    <div id="ranked">${rows || `<p class="py-8 text-center text-sm text-zinc-500">Nadie tiene ${min} ${min === 1 ? "torneo" : "torneos"} que cuenten en estas fechas. Amplía el periodo o baja el mínimo.</p>`}</div>
+      <span>#</span><span>Player</span><span class="text-right"><span class="sm:hidden">T</span><span class="hidden sm:inline">Torneos</span></span><span class="hidden text-right sm:block">SPR</span><span class="hidden text-right sm:block">Mérito</span><span class="text-right">Puntos</span></div>
+    <div id="ranked">${rows || `<p class="py-8 text-center text-sm text-zinc-500">Nadie tiene ${min} ${min === 1 ? "torneo" : "torneos"} que cuenten con estos filtros. Amplía el periodo o baja el mínimo.</p>`}</div>
     ${rest.length ? `<h2 class="mt-10 text-sm text-zinc-500">Sin suficientes torneos en este periodo</h2><div id="unranked">${rest.map((x) => row(x, null)).join("")}</div>` : ""}
+    <h2 class="mt-12 text-xl font-semibold">Contendientes</h2>
+    ${contenders.length ? `<div id="contenders" class="mt-2">${contenders.map((x) => row(x, null)).join("")}</div>` : `<p class="mt-2 text-sm text-zinc-500">Agrega aquí abajo a alguien de fuera del roster para compararlo con el equipo.</p>`}
     <div class="mt-12">${addForm()}</div>`;
 }
 const addForm = () => `<form id="add" class="flex flex-col gap-2 sm:flex-row">
       <input id="url" class="flex-1" placeholder="https://www.start.gg/user/..." required>
+      <select id="add-as" aria-label="Agregar como"><option value="">Al roster</option><option value="1">Como contendiente</option></select>
       <button class="btn">Agregar player</button></form>`;
+function rosterControls(p) {
+  if (!p.contender) return `<div class="mt-6"><button type="button" class="btn2" data-demote="${p.id}">Pasar a contendientes</button></div>`;
+  const roster = data.players.filter((x) => !x.contender);
+  return `<div class="mt-6 flex flex-wrap items-end gap-3 rounded-md border border-ember/40 p-4">
+    <p class="w-full text-sm text-zinc-300">${esc(p.tag)} es contendiente.</p>
+    <label class="grid min-w-0 flex-1 gap-1 text-xs text-zinc-500">Entra en lugar de<select id="swap-out"><option value="">Nadie, solo agregarlo al roster</option>${roster.map((x) => `<option value="${x.id}">${esc(x.tag)}</option>`).join("")}</select></label>
+    <button type="button" class="btn" data-promote="${p.id}">Meter al roster</button></div>`;
+}
 
 function player(id) {
   const p = data.players.find((x) => x.id === id);
   if (!p) return `<p class="text-sm text-zinc-400">Ese player no existe.</p>`;
   const all = data.results.filter((r) => r.player_id === id && inRange(r)), rs = all.filter(counts);
-  const s = avg(rs.map((r) => r.spr)), m = avg(rs.map((r) => r.merit));
+  const s = avg(rs.map((r) => r.spr)), m = avg(rs.map((r) => r.merit)), pt = avg(rs.map((r) => r.points));
   const c = data.rules.characters[p.main];
   return `<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
       ${icon(p.main, "size-16")}
@@ -141,7 +167,9 @@ function player(id) {
       ${p.supermajor_url ? `<a class="text-sm text-zinc-400 underline" target="_blank" rel="noopener" href="${esc(p.supermajor_url)}">SuperMajor</a>` : ""}
       <button class="btn2 ml-auto" id="sync" data-id="${id}">Actualizar</button>
     </div>
+    ${rosterControls(p)}
     <div class="mt-6">${period()}</div>
+    <p class="mt-6 text-xs text-zinc-500">Puntos promedio <span id="points" class="ml-2 font-display text-4xl text-ember tabular-nums">${pts(pt)}</span></p>
     <dl class="mt-6 grid grid-cols-3 gap-4 border-y border-zinc-800 py-4">
       <div><dt class="text-xs text-zinc-500">Torneos que cuentan</dt><dd class="text-2xl tabular-nums">${rs.length}</dd></div>
       <div><dt class="text-xs text-zinc-500">SPR promedio</dt><dd class="text-2xl tabular-nums ${tone(s)}">${fmt(s)}</dd></div>
@@ -163,10 +191,10 @@ function player(id) {
         ${icon(r.used_character, "size-12")}
         <div class="min-w-0 flex-1">
           <a class="font-medium hover:underline" target="_blank" rel="noopener" href="https://www.start.gg/${esc(r.event_slug)}">${esc(r.tournament)}</a>
-          <p class="text-xs text-zinc-500">${esc(r.date)} · ${esc(r.event_name)} · ${r.entrants ?? "?"} entrants</p>
+          <p class="text-xs text-zinc-500">${esc(r.date)} · ${esc(r.event_name)} · ${r.entrants ?? "?"} entrants${r.koa ? ' · <span class="text-ember">KOA</span>' : ""}</p>
           <p class="mt-1 text-sm text-zinc-300">Seed ${r.seed ?? "?"}, quedó ${r.placement}°${r.disqualified ? " (DQ, no cuenta)" : ""}${!r.seed ? " (sin seed, no cuenta)" : ""}</p>
         </div>
-        <div class="text-right tabular-nums"><p class="${tone(r.spr)}">SPR ${fmt(r.spr, 0)}</p><p class="text-sm ${tone(r.merit)}">Mérito ${fmt(r.merit)}</p><p class="text-xs text-zinc-500">×${r.multiplier.toFixed(2)}</p></div>
+        <div class="text-right tabular-nums"><p class="font-semibold">${r.points === null ? "" : pts(r.points) + " pts"}</p><p class="${tone(r.spr)}">SPR ${fmt(r.spr, 0)}</p><p class="text-sm ${tone(r.merit)}">Mérito ${fmt(r.merit)}</p><p class="text-xs text-zinc-500">×${r.multiplier.toFixed(2)}</p></div>
       </div>
       <div class="mt-2 flex flex-wrap items-center gap-3">
         <select data-char aria-label="Personaje en este torneo">${charOptions(r.character, p.main ? `Main (${p.main})` : "Sin personaje")}</select>
@@ -281,6 +309,9 @@ function rules() {
   const select = (name, g, val) => `<select data-field="${g}" aria-label="${GROUPS[g]} de ${esc(name)}">${Object.keys(m[g]).map((k) => `<option value="${esc(k)}" ${k === val ? "selected" : ""}>${esc(LABEL[k] || k)}</option>`).join("")}</select>`;
   return `<form id="rules">
     <p class="max-w-prose text-sm text-zinc-400">Prototipo: tier de UltRank, dificultad y honestidad de las listas de la comunidad de Schustats. Mueve lo que no les cuadre. Si el SPR es positivo se multiplica; si es negativo se divide.</p>
+    <label class="mt-6 flex flex-wrap items-center gap-3 text-sm text-zinc-400">Cuánto de los puntos es la posición (%)
+      <input id="weight" type="number" min="0" max="100" step="1" required class="w-20" value="${Math.round((data.rules.weights?.position ?? 0.7) * 100)}">
+      <span class="text-xs text-zinc-500">El resto es el mérito (seed y personaje).</span></label>
     <div class="mt-6 grid gap-8 sm:grid-cols-3">${groups}</div>
     <h2 class="mt-10 font-medium">Personajes</h2>
     <input id="search" class="mt-3 w-full sm:w-64" placeholder="Buscar personaje">
@@ -309,13 +340,14 @@ document.addEventListener("submit", async (e) => {
     try { await api("/login", "POST", { password: $("#password").value }); $("#password").value = ""; await load(); } catch (err) { toast(err.message); }
   } else if (f.id === "add") {
     toast("Bajando su historial de start.gg...");
-    await act(async () => { const r = await api("/players", "POST", { url: $("#url").value }); location.hash = `#/player/${r.id}`; }, "Player agregado");
+    await act(async () => { const r = await api("/players", "POST", { url: $("#url").value, contender: $("#add-as").value === "1" }); location.hash = `#/player/${r.id}`; }, "Player agregado");
   } else if (f.id === "edit") {
     await act(() => api(`/players/${f.dataset.id}`, "PATCH", { main: f.main.value, supermajor_url: f.supermajor_url.value }), "Guardado");
   } else if (f.id === "rules") {
     const mode = btn?.value === "all" ? "all" : "from_today";
     if (mode === "from_today" || confirm("Esto recalcula el mérito de todos los torneos pasados y borra las versiones anteriores de las reglas. ¿Seguimos?")) {
       const next = structuredClone(data.rules);
+      next.weights = { position: Number($("#weight").value) / 100 };
       f.querySelectorAll("[data-mult]").forEach((i) => next.multipliers[i.dataset.mult][i.dataset.key] = Number(i.value));
       f.querySelectorAll("[data-character]").forEach((row) => row.querySelectorAll("[data-field]").forEach((s) => next.characters[row.dataset.character][s.dataset.field] = s.value));
       await act(() => api("/rules", "PUT", { rules: next, mode }), "Reglas guardadas");
@@ -328,7 +360,8 @@ document.addEventListener("change", (e) => {
   const t = e.target;
   if (t.id === "from") { from = t.value; render(); }
   if (t.id === "to") { to = t.value; render(); }
-  if (t.id === "order") { order = t.value === "spr" ? "spr" : "merit"; render(); }
+  if (t.id === "order") { order = ["points", "merit", "spr"].includes(t.value) ? t.value : "points"; render(); }
+  if (t.id === "koa-only") { koaOnly = t.checked; render(); }
   if (t.id === "min-t") { minTournaments = Math.max(1, Math.floor(Number(t.value)) || 1); render(); }
   if (t.id === "min") { minEntrants = Math.max(0, Number(t.value) || 0); render(); }
   const row = t.closest?.("[data-event]");
@@ -346,6 +379,14 @@ document.addEventListener("input", (e) => {
 document.addEventListener("click", async (e) => {
   const t = e.target.closest("button");
   if (!t) return;
+  if (t.dataset.demote && confirm("Sale del ranking del roster y queda como contendiente. No se borra nada. ¿Seguimos?")) {
+    await act(() => api(`/players/${t.dataset.demote}/roster`, "POST", { contender: true }), "Ahora es contendiente");
+  }
+  if (t.dataset.promote) {
+    const sel = $("#swap-out"), out = sel.value ? Number(sel.value) : null;
+    const msg = out ? `Entra al roster y ${sel.selectedOptions[0].textContent} pasa a contendientes. ¿Seguimos?` : "Entra al roster sin sacar a nadie. ¿Seguimos?";
+    if (confirm(msg)) await act(() => api(`/players/${t.dataset.promote}/roster`, "POST", { contender: false, out }), "Cambio hecho");
+  }
   if (t.dataset.retry) { setsCache.delete(Number(t.dataset.retry)); loadSets(Number(t.dataset.retry)); }
   if (t.dataset.preset !== undefined) { from = t.dataset.preset ? monthsAgo(+t.dataset.preset) : ""; to = ""; render(); }
   if (t.id === "logout") { await api("/logout", "POST"); data = null; showLogin(); }

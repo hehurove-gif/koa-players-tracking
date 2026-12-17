@@ -1,10 +1,10 @@
 import { Hono, type Context } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
-import { ensureSchema, getRulesets, saveResults, syncSets } from "./db";
+import { ensureSchema, getRulesets, saveResults, syncKoaEvents, syncSets } from "./db";
 import { merit, mexicoDate, multiplier, points, rulesFor, spr, type Rules } from "./scoring";
 import { fetchResults, findUser, parseUserSlug, type Fetcher } from "./startgg";
 
-type Env = { DB: D1Database; ASSETS: Fetcher_; BASE_PATH?: string; STAFF_PASSWORD?: string; STARTGG_TOKEN?: string; STARTGG_URL?: string };
+type Env = { DB: D1Database; ASSETS: Fetcher_; BASE_PATH?: string; STARTGG_OWNER_ID?: string; STAFF_PASSWORD?: string; STARTGG_TOKEN?: string; STARTGG_URL?: string };
 type Fetcher_ = { fetch: (request: Request) => Promise<Response> };
 /** Ruta con la que se publica dentro de la web de KOA eSports. En workers.dev y en local también funciona en la raíz. */
 const BASE = "/esports/tracker";
@@ -63,13 +63,21 @@ app.use("/api/*", async (c, next) => {
 });
 
 type PlayerRow = { id: number; startgg_user_id: string; slug: string; tag: string; supermajor_url: string | null; main: string | null; last_synced_at: number; contender: number };
-type ResultRow = { player_id: number; event_id: string; tournament: string; event_name: string; event_slug: string; start_at: number; entrants: number | null; seed: number | null; placement: number; disqualified: number; character: string | null; excluded: number };
+async function refreshKoa(env: Env) {
+  if (!env.STARTGG_TOKEN || !env.STARTGG_OWNER_ID) return;
+  // Si start.gg falla, el resto de la app sigue; se reintenta en la siguiente visita o corrida.
+  await syncKoaEvents(env.DB, env.STARTGG_TOKEN, env.STARTGG_OWNER_ID, fetcher(env))
+    .catch((e: Error) => console.error(`torneos KOA: ${e.message}`));
+}
+
+type ResultRow = { koa: number; player_id: number; event_id: string; tournament: string; event_name: string; event_slug: string; start_at: number; entrants: number | null; seed: number | null; placement: number; disqualified: number; character: string | null; excluded: number };
 
 app.get("/api/data", async (c) => {
   const db = c.env.DB;
+  await refreshKoa(c.env);
   const [players, results, rulesets] = await Promise.all([
     db.prepare(`SELECT * FROM players ORDER BY tag COLLATE NOCASE`).all<PlayerRow>(),
-    db.prepare(`SELECT * FROM results ORDER BY start_at DESC`).all<ResultRow>(),
+    db.prepare(`SELECT *, EXISTS (SELECT 1 FROM koa_events k WHERE k.event_id = results.event_id) AS koa FROM results ORDER BY start_at DESC`).all<ResultRow>(),
     getRulesets(db),
   ]);
   const mains = new Map(players.results.map((p) => [p.id, p.main]));
@@ -233,6 +241,7 @@ export default {
   async scheduled(_event: ScheduledController, env: Env) {
     if (!env.STARTGG_TOKEN) return;
     await ensureSchema(env.DB);
+    await refreshKoa(env);
     const { results } = await env.DB.prepare(`SELECT * FROM players ORDER BY last_synced_at LIMIT 3`).all<PlayerRow>();
     // Un historial completo puede ser pesado: si toca uno pendiente, esa corrida es solo para él.
     const batch = results[0] && isPending(results[0]) ? results.slice(0, 1) : results.filter((p) => !isPending(p));

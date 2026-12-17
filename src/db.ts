@@ -1,6 +1,6 @@
 import defaults from "./default-rules.json";
 import type { Rules, Ruleset } from "./scoring";
-import { fetchSets, type FetchedResult, type Fetcher } from "./startgg";
+import { fetchKoaEventIds, fetchSets, type FetchedResult, type Fetcher } from "./startgg";
 import roster from "./roster.json";
 
 export async function ensureSchema(db: D1Database) {
@@ -29,6 +29,8 @@ async function createSchema(db: D1Database) {
       PRIMARY KEY (player_id, set_id))`),
     db.prepare(`CREATE TABLE IF NOT EXISTS sets_sync (
       player_id INTEGER PRIMARY KEY, next_page INTEGER, synced_at INTEGER NOT NULL)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS koa_events (event_id TEXT PRIMARY KEY)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL)`),
     db.prepare(`CREATE TABLE IF NOT EXISTS rulesets (effective_from TEXT PRIMARY KEY, data TEXT NOT NULL)`),
     db.prepare(`INSERT INTO rulesets SELECT '0000-01-01', ?1 WHERE NOT EXISTS (SELECT 1 FROM rulesets)`)
       .bind(JSON.stringify(defaults)),
@@ -81,4 +83,16 @@ export async function syncSets(db: D1Database, token: string, playerId: number, 
       ON CONFLICT (player_id) DO UPDATE SET next_page = ?2, synced_at = unixepoch()`).bind(playerId, next),
   ]);
   return next === null;
+}
+
+/** Actualiza qué eventos son de KOA, como mucho cada 6 horas. */
+export async function syncKoaEvents(db: D1Database, token: string, ownerId: string, f: Fetcher) {
+  const last = await db.prepare(`SELECT value FROM meta WHERE key = 'koa_synced_at'`).first<{ value: number }>();
+  if (last && Date.now() / 1000 - last.value < 6 * 3600) return;
+  const ids = await fetchKoaEventIds(token, ownerId, f);
+  const stmt = db.prepare(`INSERT OR IGNORE INTO koa_events VALUES (?)`);
+  await db.batch([
+    ...ids.map((id) => stmt.bind(id)),
+    db.prepare(`INSERT OR REPLACE INTO meta VALUES ('koa_synced_at', unixepoch())`),
+  ]);
 }

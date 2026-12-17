@@ -53,3 +53,21 @@ node test/fase2.e2e.cjs
 | 7 | Head to head y gráfica respetan el rango de fechas |
 | 8 | El cron y el botón "Actualizar" traen sets nuevos sin duplicar |
 | 9 | Sin scroll horizontal en celular; quitar un player borra sus sets |
+
+## Fase 3
+
+Primero los planes de Fase 1 y Fase 2 (en Fase 1 solo se ajustó la prueba de orden por mérito, porque el orden por defecto pasó a ser por puntos). Después:
+
+```bash
+node test/fase3.e2e.cjs
+```
+
+| # | Qué se prueba |
+|---|---|
+| 1 | Puntos por torneo: 70% posición y 30% mérito; ganar de seed 1 da 8.5; el peso se cambia desde Reglas |
+| 2 | Ranking ordenado por puntos por defecto |
+| 3 | Un torneo es de KOA si lo creó su cuenta o está en su calendario de start.gg, no por el nombre |
+| 4 | Filtro "Solo torneos KOA" |
+| 5 | Contendientes: se agregan aparte, muestran sus torneos KOA y a cuántos del roster les va mejor |
+| 6 | Cambio de jugador: uno entra y otro sale en la misma operación, sin perder historial |
+| 7 | Sin scroll horizontal en celular |
