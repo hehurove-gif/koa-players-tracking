@@ -33,3 +33,23 @@ node test/fase1.e2e.cjs             # app completa en wrangler dev + navegador, 
 
 Los datos de la prueba e2e son simulados y viven en una base temporal; nunca llegan a la base real.
 | 15 | El roster de KOA viene precargado con main y SuperMajor, baja su historial solo y no revive a quien se quite | e2e |
+
+## Fase 2
+
+Primero se corre el plan de Fase 1 completo, sin cambios. Después:
+
+```bash
+node test/fase2.e2e.cjs
+```
+
+| # | Qué se prueba |
+|---|---|
+| 1 | Los sets solo se leen con sesión |
+| 2 | Si start.gg falla con los sets, se avisa, se puede reintentar y el resto del perfil funciona |
+| 3 | El historial de sets se baja completo, en tandas de 10 páginas |
+| 4 | No cuentan DQ, sets sin terminar, dobles ni eventos que no sean singles de Ultimate del tracker |
+| 5 | Récord por rival, buscador y "rivales que se le atoran" (2 sets o más y más derrotas que victorias) |
+| 6 | Gráfica de SPR y mérito en orden cronológico; no se dibuja con menos de 2 torneos |
+| 7 | Head to head y gráfica respetan el rango de fechas |
+| 8 | El cron y el botón "Actualizar" traen sets nuevos sin duplicar |
+| 9 | Sin scroll horizontal en celular; quitar un player borra sus sets |
