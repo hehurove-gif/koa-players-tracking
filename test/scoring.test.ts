@@ -49,6 +49,16 @@ describe("start.gg", () => {
     expect(calls).toBe(2);
     expect(rows.map((r) => r.eventId)).toEqual(["1", "3"]);
   });
+  // Regresión: el API real espera [ID], aunque su documentación publicada diga [[ID]].
+  it("manda videogameId como [ID]", async () => {
+    let body = { query: "", variables: {} as { game?: unknown } };
+    await fetchResults("t", "1", 1, async (_url, init) => {
+      body = JSON.parse(String(init.body));
+      return Response.json({ data: { user: { events: { pageInfo: { totalPages: 1 }, nodes: [] } } } });
+    });
+    expect(body.query).toContain("$game: [ID])");
+    expect(body.variables.game).toEqual([1386]);
+  });
   it.each([[401, /token/], [429, /esperar/], [500, /500/]])("error %i", async (status, msg) =>
     await expect(fetchResults("t", "1", 1, async () => new Response("", { status }))).rejects.toThrow(msg));
 });

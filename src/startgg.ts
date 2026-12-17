@@ -58,7 +58,7 @@ export async function fetchResults(token: string, userId: string, maxPages: numb
   for (let page = 1; page <= maxPages; page++) {
     const data = await gql<EventsData>(
       token,
-      `query E($id: ID!, $page: Int!, $game: [[ID]]) {
+      `query E($id: ID!, $page: Int!, $game: [ID]) {
         user(id: $id) {
           events(query: { page: $page, perPage: 25, filter: { videogameId: $game, eventType: ${SINGLES} } }) {
             pageInfo { totalPages }
@@ -70,7 +70,7 @@ export async function fetchResults(token: string, userId: string, maxPages: numb
           }
         }
       }`,
-      { id: userId, page, game: [[ULTIMATE]] }, f,
+      { id: userId, page, game: [ULTIMATE] }, f,
     );
     const events = data.user?.events;
     if (!events) break;
