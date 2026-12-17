@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
-import { ensureSchema, getRulesets, saveResults } from "./db";
+import { ensureSchema, getRulesets, saveResults, syncSets } from "./db";
 import { merit, mexicoDate, multiplier, rulesFor, spr, type Rules } from "./scoring";
 import { fetchResults, findUser, parseUserSlug, type Fetcher } from "./startgg";
 
@@ -113,6 +113,33 @@ app.post("/api/players/:id/sync", async (c) => {
   } catch (e) { return fail(c, 502, (e as Error).message); }
 });
 
+// Head to head: solo sets de torneos que ya están en el tracker (singles de Ultimate terminados).
+app.get("/api/players/:id/sets", async (c) => {
+  const id = c.req.param("id");
+  const [state, sets] = await Promise.all([
+    c.env.DB.prepare(`SELECT next_page FROM sets_sync WHERE player_id = ?`).bind(id).first<{ next_page: number | null }>(),
+    c.env.DB.prepare(`SELECT s.opponent_id, s.opponent_tag, s.won, r.start_at, r.entrants
+      FROM sets s JOIN results r ON r.player_id = s.player_id AND r.event_id = s.event_id
+      WHERE s.player_id = ? ORDER BY r.start_at DESC`).bind(id)
+      .all<{ opponent_id: string; opponent_tag: string; won: number; start_at: number; entrants: number | null }>(),
+  ]);
+  return c.json({
+    done: state !== null && state.next_page === null,
+    sets: sets.results.map((s) => ({ ...s, date: mexicoDate(s.start_at) })),
+  });
+});
+
+app.post("/api/players/:id/sets", async (c) => {
+  const token = c.env.STARTGG_TOKEN;
+  if (!token) return fail(c, 503, "Falta configurar el secret STARTGG_TOKEN");
+  const p = await c.env.DB.prepare(`SELECT * FROM players WHERE id = ?`).bind(c.req.param("id")).first<PlayerRow>();
+  if (!p) return fail(c, 404, "Ese player no existe");
+  if (isPending(p)) return fail(c, 409, "Primero tiene que terminar de bajar su historial de torneos");
+  try {
+    return c.json({ done: await syncSets(c.env.DB, token, p.id, p.startgg_user_id, fetcher(c.env)) });
+  } catch (e) { return fail(c, 502, (e as Error).message); }
+});
+
 app.patch("/api/players/:id", async (c) => {
   const b = await c.req.json<{ main?: string | null; supermajor_url?: string | null }>();
   const link = b.supermajor_url?.trim() || null;
@@ -125,6 +152,8 @@ app.delete("/api/players/:id", async (c) => {
   const id = c.req.param("id");
   await c.env.DB.batch([
     c.env.DB.prepare(`DELETE FROM results WHERE player_id = ?`).bind(id),
+    c.env.DB.prepare(`DELETE FROM sets WHERE player_id = ?`).bind(id),
+    c.env.DB.prepare(`DELETE FROM sets_sync WHERE player_id = ?`).bind(id),
     c.env.DB.prepare(`DELETE FROM players WHERE id = ?`).bind(id),
   ]);
   return c.json({ ok: true });
@@ -191,6 +220,17 @@ export default {
       } catch (e) {
         console.error(`sync ${p.tag}: ${(e as Error).message}`);
         await env.DB.prepare(`UPDATE players SET last_synced_at = unixepoch() WHERE id = ?`).bind(p.id).run();
+      }
+    }
+    // Y una tanda de sets (head to head): primero quien no tenga, luego quien lleve más tiempo.
+    const s = await env.DB.prepare(`SELECT p.* FROM players p LEFT JOIN sets_sync s ON s.player_id = p.id
+      WHERE p.startgg_user_id NOT LIKE 'pending:%'
+      ORDER BY (s.player_id IS NOT NULL AND s.next_page IS NULL), COALESCE(s.synced_at, 0) LIMIT 1`).first<PlayerRow>();
+    if (s) {
+      try { await syncSets(env.DB, env.STARTGG_TOKEN, s.id, s.startgg_user_id, fetcher(env)); }
+      catch (e) {
+        console.error(`sets ${s.tag}: ${(e as Error).message}`);
+        await env.DB.prepare(`UPDATE sets_sync SET synced_at = unixepoch() WHERE player_id = ?`).bind(s.id).run();
       }
     }
   },

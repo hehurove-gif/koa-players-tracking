@@ -88,3 +88,60 @@ export async function fetchResults(token: string, userId: string, maxPages: numb
   }
   return out;
 }
+
+export type FetchedSet = {
+  setId: string; eventId: string; opponentId: string; opponentTag: string; won: boolean; score: string;
+};
+
+type SetNode = {
+  id: number | string; winnerId: number | null; completedAt: number | null; displayScore: string | null;
+  event: { id: number } | null;
+  slots: ({ entrant: { id: number; participants: ({ gamerTag: string | null; player: { id: number } | null } | null)[] | null } | null } | null)[] | null;
+};
+type SetsData = {
+  user: { player: { id: number; sets: { pageInfo: { totalPages: number }; nodes: (SetNode | null)[] | null } | null } | null } | null;
+};
+
+/** Sets 1v1 terminados del player, desde startPage y por un máximo de maxPages. nextPage es null cuando ya no hay más. */
+export async function fetchSets(token: string, userId: string, startPage: number, maxPages: number, f: Fetcher) {
+  const sets: FetchedSet[] = [];
+  for (let page = startPage; page < startPage + maxPages; page++) {
+    const data = await gql<SetsData>(
+      token,
+      `query S($id: ID!, $page: Int!) {
+        user(id: $id) {
+          player {
+            id
+            sets(page: $page, perPage: 25) {
+              pageInfo { totalPages }
+              nodes {
+                id winnerId completedAt displayScore
+                event { id }
+                slots { entrant { id participants { gamerTag player { id } } } }
+              }
+            }
+          }
+        }
+      }`,
+      { id: userId, page }, f,
+    );
+    const player = data.user?.player;
+    if (!player?.sets) throw new Error("start.gg no devolvió los sets de este player");
+    for (const n of player.sets.nodes ?? []) {
+      if (!n?.event || !n.completedAt || n.winnerId == null || n.displayScore === "DQ") continue;
+      const entrants = (n.slots ?? []).map((s) => s?.entrant);
+      if (entrants.length !== 2 || entrants.some((e) => e?.participants?.length !== 1)) continue;
+      const mine = entrants.findIndex((e) => e!.participants![0]?.player?.id === player.id);
+      if (mine < 0) continue;
+      const me = entrants[mine]!, opp = entrants[1 - mine]!, rival = opp.participants![0];
+      if (!rival?.player || rival.player.id === player.id) continue;
+      if (n.winnerId !== me.id && n.winnerId !== opp.id) continue;
+      sets.push({
+        setId: String(n.id), eventId: String(n.event.id), opponentId: String(rival.player.id),
+        opponentTag: rival.gamerTag ?? "Sin tag", won: n.winnerId === me.id, score: n.displayScore ?? "",
+      });
+    }
+    if (page >= player.sets.pageInfo.totalPages) return { sets, nextPage: null };
+  }
+  return { sets, nextPage: startPage + maxPages };
+}

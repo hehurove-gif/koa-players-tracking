@@ -1,6 +1,6 @@
 import defaults from "./default-rules.json";
 import type { Rules, Ruleset } from "./scoring";
-import type { FetchedResult } from "./startgg";
+import { fetchSets, type FetchedResult, type Fetcher } from "./startgg";
 import roster from "./roster.json";
 
 export async function ensureSchema(db: D1Database) {
@@ -13,6 +13,12 @@ export async function ensureSchema(db: D1Database) {
       event_slug TEXT NOT NULL, start_at INTEGER NOT NULL, entrants INTEGER, seed INTEGER, placement INTEGER NOT NULL,
       disqualified INTEGER NOT NULL, character TEXT, excluded INTEGER NOT NULL DEFAULT 0,
       PRIMARY KEY (player_id, event_id))`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS sets (
+      player_id INTEGER NOT NULL, set_id TEXT NOT NULL, event_id TEXT NOT NULL, opponent_id TEXT NOT NULL,
+      opponent_tag TEXT NOT NULL, won INTEGER NOT NULL, score TEXT NOT NULL,
+      PRIMARY KEY (player_id, set_id))`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS sets_sync (
+      player_id INTEGER PRIMARY KEY, next_page INTEGER, synced_at INTEGER NOT NULL)`),
     db.prepare(`CREATE TABLE IF NOT EXISTS rulesets (effective_from TEXT PRIMARY KEY, data TEXT NOT NULL)`),
     db.prepare(`INSERT INTO rulesets SELECT '0000-01-01', ?1 WHERE NOT EXISTS (SELECT 1 FROM rulesets)`)
       .bind(JSON.stringify(defaults)),
@@ -45,4 +51,24 @@ export async function saveResults(db: D1Database, playerId: number, rows: Fetche
     r.startAt, r.entrants, r.seed, r.placement, r.disqualified ? 1 : 0));
   batch.push(db.prepare(`UPDATE players SET last_synced_at = unixepoch() WHERE id = ?1`).bind(playerId));
   await db.batch(batch);
+}
+
+const SET_PAGES = 10;
+
+/**
+ * Baja una tanda de sets. Mientras el historial no esté completo continúa donde se quedó
+ * (next_page); ya completo (next_page NULL) solo revisa las páginas más recientes.
+ */
+export async function syncSets(db: D1Database, token: string, playerId: number, userId: string, f: Fetcher) {
+  const state = await db.prepare(`SELECT next_page FROM sets_sync WHERE player_id = ?`).bind(playerId).first<{ next_page: number | null }>();
+  const complete = state !== null && state.next_page === null;
+  const { sets, nextPage } = await fetchSets(token, userId, state?.next_page ?? 1, complete ? 2 : SET_PAGES, f);
+  const next = complete ? null : nextPage;
+  const stmt = db.prepare(`INSERT OR REPLACE INTO sets VALUES (?1,?2,?3,?4,?5,?6,?7)`);
+  await db.batch([
+    ...sets.map((s) => stmt.bind(playerId, s.setId, s.eventId, s.opponentId, s.opponentTag, s.won ? 1 : 0, s.score)),
+    db.prepare(`INSERT INTO sets_sync VALUES (?1, ?2, unixepoch())
+      ON CONFLICT (player_id) DO UPDATE SET next_page = ?2, synced_at = unixepoch()`).bind(playerId, next),
+  ]);
+  return next === null;
 }
