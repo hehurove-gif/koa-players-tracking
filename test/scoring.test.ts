@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import defaults from "../src/default-rules.json";
-import { merit, mexicoDate, multiplier, roundIndex, rulesFor, spr, type Rules } from "../src/scoring";
+import { merit, mexicoDate, multiplier, points, positionScore, roundIndex, rulesFor, spr, type Rules } from "../src/scoring";
 import { fetchResults, parseUserSlug } from "../src/startgg";
 
 const rules = defaults as Rules;
@@ -61,4 +61,24 @@ describe("start.gg", () => {
   });
   it.each([[401, /token/], [429, /esperar/], [500, /500/]])("error %i", async (status, msg) =>
     await expect(fetchResults("t", "1", 1, async () => new Response("", { status }))).rejects.toThrow(msg));
+});
+
+describe("puntos", () => {
+  it("ganar es 10 de posición y salir a la primera es 0", () => {
+    expect(positionScore(1, 64)).toBe(10);
+    expect(positionScore(49, 64)).toBe(0);
+  });
+  it("ganar cumpliendo el seed da 8.5", () => expect(points(1, 64, 0)).toBeCloseTo(8.5));
+  it("respeta el peso configurado", () => {
+    expect(points(1, 64, 0, 1)).toBe(10);
+    expect(points(1, 64, 2, 0)).toBe(7);
+  });
+  it("el mérito se acota entre 0 y 10", () => {
+    expect(points(1, 64, 20, 0)).toBe(10);
+    expect(points(1, 64, -20, 0)).toBe(0);
+  });
+  it("sin entrants o con datos raros no truena", () => {
+    expect(points(1, null, 0)).toBeCloseTo(8.5);
+    expect(Number.isFinite(points(9, 4, 0))).toBe(true);
+  });
 });

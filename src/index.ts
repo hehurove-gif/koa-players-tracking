@@ -1,7 +1,7 @@
 import { Hono, type Context } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { ensureSchema, getRulesets, saveResults, syncSets } from "./db";
-import { merit, mexicoDate, multiplier, rulesFor, spr, type Rules } from "./scoring";
+import { merit, mexicoDate, multiplier, points, rulesFor, spr, type Rules } from "./scoring";
 import { fetchResults, findUser, parseUserSlug, type Fetcher } from "./startgg";
 
 type Env = { DB: D1Database; ASSETS: Fetcher_; BASE_PATH?: string; STAFF_PASSWORD?: string; STARTGG_TOKEN?: string; STARTGG_URL?: string };
@@ -62,7 +62,7 @@ app.use("/api/*", async (c, next) => {
   await next();
 });
 
-type PlayerRow = { id: number; startgg_user_id: string; slug: string; tag: string; supermajor_url: string | null; main: string | null; last_synced_at: number };
+type PlayerRow = { id: number; startgg_user_id: string; slug: string; tag: string; supermajor_url: string | null; main: string | null; last_synced_at: number; contender: number };
 type ResultRow = { player_id: number; event_id: string; tournament: string; event_name: string; event_slug: string; start_at: number; entrants: number | null; seed: number | null; placement: number; disqualified: number; character: string | null; excluded: number };
 
 app.get("/api/data", async (c) => {
@@ -78,8 +78,13 @@ app.get("/api/data", async (c) => {
     results: results.results.map((r) => {
       const character = r.character ?? mains.get(r.player_id) ?? null;
       const s = r.disqualified || !r.seed || r.seed < 1 ? null : spr(r.seed, r.placement);
-      const mult = multiplier(rulesFor(rulesets, mexicoDate(r.start_at)), character);
-      return { ...r, date: mexicoDate(r.start_at), used_character: character, spr: s, multiplier: mult, merit: s === null ? null : merit(s, mult) };
+      const rules = rulesFor(rulesets, mexicoDate(r.start_at));
+      const mult = multiplier(rules, character);
+      const m = s === null ? null : merit(s, mult);
+      return {
+        ...r, date: mexicoDate(r.start_at), used_character: character, spr: s, multiplier: mult, merit: m,
+        points: m === null ? null : points(r.placement, r.entrants, m, rules.weights?.position),
+      };
     }),
     rules: rulesFor(rulesets, mexicoDate(Date.now() / 1000)),
   });
@@ -88,7 +93,7 @@ app.get("/api/data", async (c) => {
 app.post("/api/players", async (c) => {
   const token = c.env.STARTGG_TOKEN;
   if (!token) return fail(c, 503, "Falta configurar el secret STARTGG_TOKEN");
-  const { url } = await c.req.json<{ url?: string }>();
+  const { url, contender } = await c.req.json<{ url?: string; contender?: boolean }>();
   const slug = parseUserSlug(String(url ?? ""));
   if (!slug) return fail(c, 400, "Pega el link del perfil, por ejemplo https://www.start.gg/user/1a2b3c4d");
   try {
@@ -96,7 +101,7 @@ app.post("/api/players", async (c) => {
     if (await c.env.DB.prepare(`SELECT 1 FROM players WHERE startgg_user_id = ?`).bind(user.id).first()) return fail(c, 409, `${user.tag} ya está en la lista`);
     // Primero se baja el historial: si start.gg falla, no queda un player a medias.
     const rows = await fetchResults(token, user.id, FULL_PAGES, fetcher(c.env));
-    const ins = await c.env.DB.prepare(`INSERT INTO players (startgg_user_id, slug, tag) VALUES (?,?,?) RETURNING id`).bind(user.id, slug, user.tag).first<{ id: number }>();
+    const ins = await c.env.DB.prepare(`INSERT INTO players (startgg_user_id, slug, tag, contender) VALUES (?,?,?,?) RETURNING id`).bind(user.id, slug, user.tag, contender === true ? 1 : 0).first<{ id: number }>();
     await saveResults(c.env.DB, ins!.id, rows);
     return c.json({ id: ins!.id });
   } catch (e) { return fail(c, 502, (e as Error).message); }
@@ -148,6 +153,22 @@ app.patch("/api/players/:id", async (c) => {
   return res.meta.changes ? c.json({ ok: true }) : fail(c, 404, "Ese player no existe");
 });
 
+// Cambios entre roster y contendientes. Con `out`, mete a uno y saca al otro en la misma transacción.
+app.post("/api/players/:id/roster", async (c) => {
+  const b = await c.req.json<{ contender?: boolean; out?: number | null }>();
+  if (typeof b.contender !== "boolean") return fail(c, 400, "Falta indicar si va al roster o a contendientes");
+  const db = c.env.DB, id = Number(c.req.param("id"));
+  if (!(await db.prepare(`SELECT 1 FROM players WHERE id = ?`).bind(id).first())) return fail(c, 404, "Ese player no existe");
+  const set = db.prepare(`UPDATE players SET contender = ?1 WHERE id = ?2`);
+  const batch = [set.bind(b.contender ? 1 : 0, id)];
+  if (b.out != null) {
+    if (b.contender || b.out === id || !(await db.prepare(`SELECT 1 FROM players WHERE id = ? AND contender = 0`).bind(b.out).first())) return fail(c, 400, "El player que sale tiene que estar en el roster");
+    batch.push(set.bind(1, b.out));
+  }
+  await db.batch(batch);
+  return c.json({ ok: true });
+});
+
 app.delete("/api/players/:id", async (c) => {
   const id = c.req.param("id");
   await c.env.DB.batch([
@@ -169,6 +190,7 @@ app.patch("/api/results/:player/:event", async (c) => {
 function validRules(r: Rules): boolean {
   const m = r?.multipliers;
   if (!m || !r.characters) return false;
+  if (r.weights !== undefined && !(typeof r.weights?.position === "number" && r.weights.position >= 0 && r.weights.position <= 1)) return false;
   for (const k of ["tier", "difficulty", "honesty"] as const)
     if (!m[k] || !Object.values(m[k]).every((v) => typeof v === "number" && Number.isFinite(v) && v > 0 && v <= 10)) return false;
   return Object.values(r.characters).every((c) => c.tier in m.tier && c.difficulty in m.difficulty && c.honesty in m.honesty);

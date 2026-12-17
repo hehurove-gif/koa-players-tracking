@@ -4,6 +4,16 @@ import { fetchSets, type FetchedResult, type Fetcher } from "./startgg";
 import roster from "./roster.json";
 
 export async function ensureSchema(db: D1Database) {
+  await createSchema(db);
+  // Columna agregada después: las bases que ya existían se actualizan aquí.
+  const { results } = await db.prepare(`SELECT name FROM pragma_table_info('players')`).all<{ name: string }>();
+  if (!results.some((c) => c.name === "contender")) {
+    await db.prepare(`ALTER TABLE players ADD COLUMN contender INTEGER NOT NULL DEFAULT 0`).run()
+      .catch((e: Error) => { if (!/duplicate column/i.test(e.message)) throw e; });
+  }
+}
+
+async function createSchema(db: D1Database) {
   await db.batch([
     db.prepare(`CREATE TABLE IF NOT EXISTS players (
       id INTEGER PRIMARY KEY, startgg_user_id TEXT UNIQUE NOT NULL, slug TEXT NOT NULL, tag TEXT NOT NULL,

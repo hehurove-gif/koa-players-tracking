@@ -1,4 +1,7 @@
 {
+ "weights": {
+  "position": 0.7
+ },
  "multipliers": {
   "tier": {
    "S+": 0.82,

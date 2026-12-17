@@ -4,6 +4,8 @@ export type Rules = {
     difficulty: Record<string, number>;
     honesty: Record<string, number>;
   };
+  /** Peso de la posición en los puntos (0 a 1). El resto es el mérito. */
+  weights?: { position: number };
   characters: Record<string, { tier: string; difficulty: string; honesty: string; flash: string }>;
 };
 
@@ -40,3 +42,17 @@ export function rulesFor(rulesets: Ruleset[], date: string): Rules {
 
 export const mexicoDate = (epochSeconds: number) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "America/Mexico_City" }).format(new Date(epochSeconds * 1000));
+
+export const DEFAULT_POSITION_WEIGHT = 0.7;
+
+/** Qué tan lejos llegó, de 0 (salió a la primera) a 10 (ganó), contado por rondas. */
+export function positionScore(placement: number, entrants: number | null): number {
+  const last = roundIndex(Math.max(entrants ?? 0, placement, 2));
+  return (10 * (last - roundIndex(placement))) / last;
+}
+
+/** Puntos de un torneo, de 0 a 10. Cumplir el seed con un personaje neutral vale 5 en la parte de mérito. */
+export function points(placement: number, entrants: number | null, meritValue: number, positionWeight = DEFAULT_POSITION_WEIGHT): number {
+  const meritScore = Math.min(10, Math.max(0, 5 + meritValue));
+  return positionWeight * positionScore(placement, entrants) + (1 - positionWeight) * meritScore;
+}
