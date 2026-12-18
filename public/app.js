@@ -143,6 +143,9 @@ const period = () => `<div class="grid gap-3">
     <label class="grid gap-1 text-xs text-zinc-500">Hasta<input id="to" type="date" class="min-w-0" value="${to}"></label>
   </div></div>`;
 const avg = (xs) => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
+// Icono real de cada sitio (su favicon). Si no carga, se oculta y queda solo el texto.
+const hostOf = (url, fallback) => { try { return new URL(url).hostname; } catch { return fallback; } };
+const favicon = (domain) => `<img src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64" alt="" class="size-5 rounded" onerror="this.style.display='none'">`;
 const charOptions = (selected, empty) => `<option value="">${esc(empty)}</option>` +
   Object.keys(data.rules.characters).sort((a, b) => a.localeCompare(b, "es"))
     .map((c) => `<option ${c === selected ? "selected" : ""}>${esc(c)}</option>`).join("");
@@ -214,11 +217,11 @@ function tableArea() {
   const dash = `<span class="text-zinc-600">—</span>`;
   const pending = rt === null && !setsFailed;
   const colCell = (k, x) => {
-    if (k === "main") return `<td class="${cell}" data-cell="main"><span class="flex items-center gap-2">${icon(x.p.main, "size-6")}${x.p.main ? esc(x.p.main) : dash}</span></td>`;
+    if (k === "main") return `<td class="${cell}" data-cell="main" data-edit="main" title="Doble clic para editar"><span class="flex items-center gap-2">${icon(x.p.main, "size-6")}${x.p.main ? esc(x.p.main) : dash}</span></td>`;
     const c = data.rules.characters[x.p.main];
     const eff = (factorOf(x, [k]) - 1) * 100;
     const fx = c && modFn ? `<span class="ml-2 text-xs tabular-nums ${eff > 0.05 ? "text-emerald-400" : eff < -0.05 ? "text-rose-400" : "text-zinc-500"}" data-effect="${k}">${eff > 0 ? "+" : ""}${eff.toFixed(1)}%</span>` : "";
-    return `<td class="${cell}" data-cell="${k}">${c ? esc(k === "tier" ? c.tier : LABEL[c[k]] ?? c[k]) + fx : dash}</td>`;
+    return `<td class="${cell}" data-cell="${k}" ${c ? `data-edit="${k}" title="Doble clic para editar: cambia al personaje ${esc(x.p.main)} para todos los que lo usan"` : ""}>${c ? esc(k === "tier" ? c.tier : LABEL[c[k]] ?? c[k]) + fx : dash}</td>`;
   };
   const row = (x, pos) => {
     const v = std(x), shown = pending ? "…" : v === null ? dash : Math.round(v), t = total(x), shownTotal = pending ? "…" : t === null ? dash : Math.round(t), note = sub(x);
@@ -301,8 +304,8 @@ function player(id) {
   return `<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
       ${icon(p.main, "size-16")}
       <h1 class="text-3xl font-semibold">${esc(p.tag)}</h1>
-      <a class="text-sm text-zinc-400 underline" target="_blank" rel="noopener" href="https://www.start.gg/${esc(p.slug)}">start.gg</a>
-      ${p.supermajor_url ? `<a class="text-sm text-zinc-400 underline" target="_blank" rel="noopener" href="${esc(p.supermajor_url)}">SuperMajor</a>` : ""}
+      <a class="inline-flex items-center gap-2 text-sm text-zinc-400 underline" target="_blank" rel="noopener" href="https://www.start.gg/${esc(p.slug)}">${favicon("start.gg")}start.gg</a>
+      ${p.supermajor_url ? `<a class="inline-flex items-center gap-2 text-sm text-zinc-400 underline" target="_blank" rel="noopener" href="${esc(p.supermajor_url)}">${favicon(hostOf(p.supermajor_url, "supermajor.gg"))}SuperMajor</a>` : ""}
       <button class="btn2 ml-auto" id="sync" data-id="${id}">Actualizar</button>
     </div>
     ${rosterControls(p)}
@@ -528,6 +531,32 @@ function sortTable(k) {
   else { sortKey = k; sortDir = ["player", "main"].includes(k) ? "asc" : "desc"; }
   refreshTable();
 }
+// Doble clic en Personaje, Tierlist, Honestidad o Dificultad: se edita ahí mismo.
+// Personaje cambia el main del player; los otros tres cambian la regla de ese personaje (aplica a todos los que lo juegan, desde hoy).
+let navTimer = null;
+document.addEventListener("dblclick", (e) => {
+  const td = e.target.closest("td[data-edit]");
+  if (!td || td.querySelector("select")) return;
+  clearTimeout(navTimer);
+  const k = td.dataset.edit, id = Number(td.closest("tr[data-href]").dataset.href.split("/").pop());
+  const p = data.players.find((x) => x.id === id);
+  if (!p) return;
+  const chars = Object.keys(data.rules.characters).sort((a, b) => a.localeCompare(b, "es"));
+  const opts = k === "main" ? [["", "(sin personaje)"], ...chars.map((c) => [c, c])]
+    : Object.keys(data.rules.multipliers[k]).map((v) => [v, k === "tier" ? v : LABEL[v] ?? v]);
+  const cur = k === "main" ? p.main ?? "" : data.rules.characters[p.main][k];
+  td.innerHTML = `<select class="w-full" data-editing="${k}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+  const sel = td.querySelector("select");
+  sel.focus();
+  sel.addEventListener("keydown", (ev) => { if (ev.key === "Escape") refreshTable(); });
+  sel.addEventListener("blur", () => setTimeout(() => { if (sel.isConnected) refreshTable(); }, 150));
+  sel.addEventListener("change", () => {
+    if (k === "main") return act(() => api(`/players/${id}`, "PATCH", { main: sel.value, supermajor_url: p.supermajor_url }), `${p.tag}: personaje ${sel.value || "sin personaje"}`);
+    const next = structuredClone(data.rules);
+    next.characters[p.main][k] = sel.value;
+    return act(() => api("/rules", "PUT", { rules: next, mode: "from_today" }), `${p.main}: ${k === "tier" ? "tierlist" : k === "honesty" ? "honestidad" : "dificultad"} ${sel.value} (aplica a todos los que juegan ${p.main})`);
+  });
+});
 document.addEventListener("keydown", (e) => { const sh = e.target.closest?.("th[data-sort]"); if (sh && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); sortTable(sh.dataset.sort); } });
 document.addEventListener("click", async (e) => {
   const ex = e.target.closest("[data-exclude]");
@@ -547,7 +576,12 @@ document.addEventListener("click", async (e) => {
   const sh = e.target.closest("th[data-sort]");
   if (sh) { sortTable(sh.dataset.sort); return; }
   const tr = e.target.closest("tr[data-href]");
-  if (tr && !e.target.closest("a")) location.hash = tr.dataset.href;
+  if (tr && !e.target.closest("a, select")) {
+    // En las celdas editables se espera un instante: si llega un doble clic, se edita en vez de abrir el perfil.
+    clearTimeout(navTimer);
+    if (e.target.closest("[data-edit]")) navTimer = setTimeout(() => { location.hash = tr.dataset.href; }, 300);
+    else location.hash = tr.dataset.href;
+  }
   const t = e.target.closest("button");
   if (!t) return;
   if (t.dataset.demote && confirm("Sale del ranking del roster y queda como contendiente. No se borra nada. ¿Seguimos?")) {

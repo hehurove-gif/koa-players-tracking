@@ -116,5 +116,7 @@ node test/fase4.e2e.cjs
 | 20 | Perder un set en un torneo donde el propio player quedó descalificado no cuenta (ganar otro set ahí sí); tampoco cuentan sets de resultados marcados como DQ |
 | 21 | Excluir un set a mano (`POST /api/sets/:id/exclude`) lo saca del ranking y del Head to Head; `DELETE` lo regresa. Sirve para DQ que start.gg no marca en su API |
 | 22 | En el Head to Head del perfil, tocar un rival despliega sus sets con botón Excluir/Incluir; el set excluido sale tachado, el marcador deja de contarlo y al incluirlo vuelve a ser el de antes |
+| 23 | Doble clic en Personaje, Tierlist, Honestidad o Dificultad abre un selector en la celda y guarda: Personaje cambia el main del player; los otros tres cambian la regla del personaje (desde hoy, para todos los que lo juegan); el clic simple sigue abriendo el perfil |
+| 24 | En el perfil, los enlaces a start.gg y SuperMajor llevan el icono de cada sitio |
 
 Nota (honestidad de Ken): la lista precargada pasó de 30 normal / 10 robón a 29 / 11 porque el staff definió a Ken como robón; `test/scoring.test.ts` cuenta eso.

@@ -189,6 +189,33 @@ const check = (ok, what) => { console.log((ok ? 'PASA  ' : 'FALLA ') + what); if
     await p.click(`[data-row="${A.tag}"]`);
     await p.waitForSelector('#glossary');
     check(await p.locator('#glossary').count() === 1, 'al abrir un player se explican Puntos por torneo, Mérito y SPR');
+    // Editar desde la tabla con doble clic
+    await p.goto(U + '/#/'); await p.waitForSelector('#ranking'); await settle();
+    const cellLoc = (c) => p.locator(`[data-row="${A.tag}"] [data-cell="${c}"]`).first();
+    const tierAntes = ch.tier;
+    await cellLoc('tier').dblclick(); await p.waitForSelector('select[data-editing=tier]');
+    await p.waitForTimeout(500);
+    check(!p.url().includes('/player/'), 'doble clic en Tierlist abre un selector en la celda y no abre el perfil');
+    await p.selectOption('select[data-editing=tier]', 'E'); await settle();
+    check((await cellOf(A.tag, 'tier')).startsWith('E'), 'al elegir otro tier se guarda y la celda lo muestra');
+    check((await api('/api/data')).rules.characters[A.main].tier === 'E', 'quedó guardado en las reglas del personaje');
+    await cellLoc('tier').dblclick(); await p.waitForSelector('select[data-editing=tier]');
+    await p.selectOption('select[data-editing=tier]', tierAntes); await settle();
+    check((await cellOf(A.tag, 'tier')).startsWith(tierAntes), 'se puede regresar al valor anterior');
+    await cellLoc('honesty').dblclick(); await p.selectOption('select[data-editing=honesty]', 'muy_robon'); await settle();
+    check((await cellOf(A.tag, 'honesty')).startsWith('Muy rob'), 'Honestidad también se edita desde la tabla');
+    await cellLoc('honesty').dblclick(); await p.selectOption('select[data-editing=honesty]', ch.honesty); await settle();
+    const mainAntes = A.main;
+    await cellLoc('main').dblclick(); await p.waitForSelector('select[data-editing=main]');
+    await p.selectOption('select[data-editing=main]', 'Fox'); await settle();
+    check((await cellOf(A.tag, 'main')).includes('Fox'), 'Personaje también se edita: cambia el main del player');
+    await cellLoc('main').dblclick(); await p.selectOption('select[data-editing=main]', mainAntes); await settle();
+    check((await cellOf(A.tag, 'main')).includes(mainAntes), 'y se puede restaurar');
+
+    // Iconos de start.gg y SuperMajor en el perfil
+    await p.goto(U + '/#/player/' + cId); await p.waitForSelector('#rivals'); await settle();
+    check(await p.locator('a[href*="start.gg"] img[src*="domain=start.gg"]').count() === 1, 'el enlace a start.gg lleva su icono');
+
     // Botón para excluir sets desde el Head to Head del perfil
     await p.goto(U + '/#/player/' + cId); await p.waitForSelector('[data-h2h]'); await settle();
     const rowExterno = p.locator('[data-h2h="Externo"]');
