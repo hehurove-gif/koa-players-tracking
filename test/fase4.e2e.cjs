@@ -154,6 +154,9 @@ const check = (ok, what) => { console.log((ok ? 'PASA  ' : 'FALLA ') + what); if
     check(ex.events && ex.events['8001'] && ex.events['8001'][1] === 64, 'los torneos de Ultimate singles que no están en los resultados del player entran con su fecha y entrants');
     check(!ex.events['8002'] && !ex.sets.some(x => x[4] === '8002'), 'los de otro juego no cuentan');
     check(ex.sets.filter(x => x[4] === '8001').length === 2, 'y sus sets sí cuentan');
+    const cId = d.players.find(x => role[Number(x.startgg_user_id)] === 'C').id;
+    const hh = await api('/api/players/' + cId + '/sets');
+    check(hh.sets.filter(x => x.start_at === 1796000000).length === 2 && hh.sets.length === 6 + 2, 'el Head to Head del perfil también cuenta esos torneos (y no los de otro juego)');
 
     // Agregar un player nuevo: baja sets al instante, y primero el historial contra el roster
     const before = h2h.length;

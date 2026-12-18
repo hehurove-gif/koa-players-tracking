@@ -112,6 +112,13 @@ app.get("/api/sets", async (c) => {
       await db.prepare(`UPDATE players SET sg_player_id = ? WHERE id = ?`).bind(id, p.id).run();
     }
   }
+  // Los datos de torneos que faltan se llenan aquí mismo (hasta 150 por visita), sin esperar al cron.
+  if (token) {
+    for (let i = 0; i < 3; i++) {
+      try { if (!(await syncEventMeta(db, token, fetcher(c.env)))) break; }
+      catch (e) { console.error(`event_meta: ${(e as Error).message}`); break; }
+    }
+  }
   // Sets de torneos que están en los resultados del player, más los de torneos de Ultimate singles que start.gg
   // no incluye en sus resultados (se conocen por event_meta). Esos traen su fecha y entrants en `events`.
   const rows = await db.prepare(`SELECT s.set_id, s.player_id, s.opponent_id, s.won, s.event_id,
@@ -174,9 +181,12 @@ app.get("/api/players/:id/sets", async (c) => {
   const id = c.req.param("id");
   const [state, sets] = await Promise.all([
     c.env.DB.prepare(`SELECT next_page FROM sets_sync WHERE player_id = ?`).bind(id).first<{ next_page: number | null }>(),
-    c.env.DB.prepare(`SELECT s.opponent_id, s.opponent_tag, s.won, r.start_at, r.entrants
-      FROM sets s JOIN results r ON r.player_id = s.player_id AND r.event_id = s.event_id
-      WHERE s.player_id = ? ORDER BY r.start_at DESC`).bind(id)
+    // Igual que el ranking: también cuentan los torneos de Ultimate singles que start.gg no trae en los resultados del player.
+    c.env.DB.prepare(`SELECT s.opponent_id, s.opponent_tag, s.won, COALESCE(r.start_at, m.start_at) AS start_at, COALESCE(r.entrants, m.entrants) AS entrants
+      FROM sets s
+      LEFT JOIN results r ON r.player_id = s.player_id AND r.event_id = s.event_id
+      LEFT JOIN event_meta m ON m.event_id = s.event_id AND m.videogame_id = ?2 AND m.event_type = ?3 AND m.start_at IS NOT NULL
+      WHERE s.player_id = ?1 AND (r.event_id IS NOT NULL OR m.event_id IS NOT NULL) ORDER BY start_at DESC`).bind(id, ULTIMATE, SINGLES)
       .all<{ opponent_id: string; opponent_tag: string; won: number; start_at: number; entrants: number | null }>(),
   ]);
   return c.json({

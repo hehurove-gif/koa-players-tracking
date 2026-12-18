@@ -111,3 +111,4 @@ node test/fase4.e2e.cjs
 | 15 | Al agregar un player responde con su primera tanda de sets ya bajada |
 | 16 | Esa primera tanda empieza por el historial directo contra cada player del roster (`opponentId`) |
 | 17 | Los sets del player nuevo están disponibles sin pedir nada más |
+| 18 | El Head to Head del perfil también cuenta los torneos fuera de resultados (y no los de otro juego); `/api/sets` llena los datos de torneos faltantes al abrirse |
