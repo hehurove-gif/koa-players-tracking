@@ -168,7 +168,7 @@ const check = (ok, what) => { console.log((ok ? 'PASA  ' : 'FALLA ') + what); if
     const call = (m) => p.evaluate(([u, m]) => fetch(u, { method: m, headers: { 'content-type': 'application/json' }, body: m === 'POST' ? '{"reason":"DQ"}' : undefined }).then(r => r.json()), ['/api/sets/' + target + '/exclude', m]);
     await call('POST');
     check((await api('/api/sets')).sets.filter(x => x[1] === cId).length === 8 && !(await api('/api/sets')).sets.some(x => x[0] === target), 'un set excluido a mano ya no cuenta');
-    check((await api('/api/players/' + cId + '/sets')).sets.length === 8, 'el set excluido tampoco sale en el Head to Head del perfil');
+    check((await api('/api/players/' + cId + '/sets')).sets.filter(x => !x.excluded).length === 8 && (await api('/api/players/' + cId + '/sets')).sets.find(x => x.set_id === target).excluded === 1, 'en el Head to Head del perfil el set excluido llega marcado y no cuenta');
     await call('DELETE');
     check((await api('/api/sets')).sets.filter(x => x[1] === cId).length === 9, 'quitar la exclusión lo regresa');
     const hh = await api('/api/players/' + cId + '/sets');
@@ -189,6 +189,19 @@ const check = (ok, what) => { console.log((ok ? 'PASA  ' : 'FALLA ') + what); if
     await p.click(`[data-row="${A.tag}"]`);
     await p.waitForSelector('#glossary');
     check(await p.locator('#glossary').count() === 1, 'al abrir un player se explican Puntos por torneo, Mérito y SPR');
+    // Botón para excluir sets desde el Head to Head del perfil
+    await p.goto(U + '/#/player/' + cId); await p.waitForSelector('[data-h2h]'); await settle();
+    const rowExterno = p.locator('[data-h2h="Externo"]');
+    const marcador = async () => (await rowExterno.innerText()).replace(/\s+/g, ' ');
+    const antes = await marcador();
+    await rowExterno.click(); await p.waitForSelector('[data-exclude]');
+    check(await p.locator('[data-exclude][data-on="1"]').count() > 0, 'al tocar un rival se despliegan sus sets, cada uno con su botón Excluir');
+    await p.locator('[data-exclude][data-on="1"]').first().click(); await settle();
+    check(await p.locator('[data-exclude][data-on="0"]').count() === 1, 'el set excluido queda tachado con botón Incluir');
+    check((await marcador()) !== antes, 'el marcador del rival ya no cuenta ese set');
+    await p.locator('[data-exclude][data-on="0"]').click(); await settle();
+    check(await p.locator('[data-exclude][data-on="0"]').count() === 0 && (await marcador()) === antes, 'Incluir lo regresa y el marcador vuelve a ser el de antes');
+
     await p.goto(U + '/#/'); await p.waitForSelector('#ranking');
     if (process.env.SHOTS) { await settle(); await p.screenshot({ path: process.env.SHOTS + '/fase4.png' }); }
 

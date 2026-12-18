@@ -183,13 +183,15 @@ app.get("/api/players/:id/sets", async (c) => {
   const [state, sets] = await Promise.all([
     c.env.DB.prepare(`SELECT next_page FROM sets_sync WHERE player_id = ?`).bind(id).first<{ next_page: number | null }>(),
     // Igual que el ranking: también cuentan los torneos de Ultimate singles que start.gg no trae en los resultados del player.
-    c.env.DB.prepare(`SELECT s.opponent_id, s.opponent_tag, s.won, COALESCE(r.start_at, m.start_at) AS start_at, COALESCE(r.entrants, m.entrants) AS entrants
+    // Los sets excluidos a mano también se entregan (con excluded = 1) para poder volver a incluirlos desde el perfil.
+    c.env.DB.prepare(`SELECT s.set_id, s.opponent_id, s.opponent_tag, s.won, s.score, COALESCE(r.start_at, m.start_at) AS start_at, COALESCE(r.entrants, m.entrants) AS entrants,
+        s.set_id IN (SELECT set_id FROM sets_excluded) AS excluded
       FROM sets s
       LEFT JOIN results r ON r.player_id = s.player_id AND r.event_id = s.event_id
       LEFT JOIN event_meta m ON m.event_id = s.event_id AND m.videogame_id = ?2 AND m.event_type = ?3 AND m.start_at IS NOT NULL
       WHERE s.player_id = ?1 AND (r.event_id IS NOT NULL OR m.event_id IS NOT NULL) AND COALESCE(s.online, 0) = 0 AND COALESCE(s.dq, 0) = 0 AND COALESCE(r.disqualified, 0) = 0
-        AND s.set_id NOT IN (SELECT set_id FROM sets_excluded) ORDER BY start_at DESC`).bind(id, ULTIMATE, SINGLES)
-      .all<{ opponent_id: string; opponent_tag: string; won: number; start_at: number; entrants: number | null }>(),
+      ORDER BY start_at DESC`).bind(id, ULTIMATE, SINGLES)
+      .all<{ set_id: string; opponent_id: string; opponent_tag: string; won: number; score: string; start_at: number; entrants: number | null; excluded: number }>(),
   ]);
   return c.json({
     done: state !== null && state.next_page === null,

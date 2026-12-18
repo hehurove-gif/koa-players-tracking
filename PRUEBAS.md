@@ -115,5 +115,6 @@ node test/fase4.e2e.cjs
 | 19 | No cuentan los sets de torneos online ni los ganados por DQ (marcador negativo, aunque el texto parezca normal), ni en el ranking ni en el Head to Head del perfil |
 | 20 | Perder un set en un torneo donde el propio player quedó descalificado no cuenta (ganar otro set ahí sí); tampoco cuentan sets de resultados marcados como DQ |
 | 21 | Excluir un set a mano (`POST /api/sets/:id/exclude`) lo saca del ranking y del Head to Head; `DELETE` lo regresa. Sirve para DQ que start.gg no marca en su API |
+| 22 | En el Head to Head del perfil, tocar un rival despliega sus sets con botón Excluir/Incluir; el set excluido sale tachado, el marcador deja de contarlo y al incluirlo vuelve a ser el de antes |
 
 Nota (honestidad de Ken): la lista precargada pasó de 30 normal / 10 robón a 29 / 11 porque el staff definió a Ken como robón; `test/scoring.test.ts` cuenta eso.

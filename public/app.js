@@ -399,6 +399,7 @@ async function loadSets(id, refresh = false) {
   paintRivals(id);
 }
 
+let openRival = null; // rival cuyo detalle de sets está abierto en el Head to Head
 function paintRivals(id) {
   const box = $("#rivals");
   if (!box || Number(box.dataset.id) !== id) return;
@@ -408,16 +409,22 @@ function paintRivals(id) {
   for (const s of st.sets) {
     if (!inRange(s) || (s.entrants ?? 0) < minEntrants) continue;
     let x = by.get(s.opponent_id);
-    if (!x) by.set(s.opponent_id, x = { tag: s.opponent_tag, w: 0, l: 0, last: s.date });
+    if (!x) by.set(s.opponent_id, x = { id: s.opponent_id, tag: s.opponent_tag, w: 0, l: 0, last: s.date, sets: [] });
+    x.sets.push(s);
+    if (s.excluded) continue; // excluido a mano: se ve en el detalle pero no cuenta
     s.won ? x.w++ : x.l++;
   }
   const all = [...by.values()].sort((a, b) => (b.w + b.l) - (a.w + a.l) || a.tag.localeCompare(b.tag, "es"));
   const hard = all.filter((x) => x.w + x.l >= 2 && x.l > x.w).sort((a, b) => (b.l - b.w) - (a.l - a.w) || b.l - a.l).slice(0, 5);
   const shown = all.filter((x) => x.tag.toLowerCase().includes(rivalQuery.toLowerCase())).slice(0, 50);
-  const row = (x, kind) => `<div class="flex items-baseline gap-3 border-b border-zinc-800 py-2 text-sm" data-${kind}="${esc(x.tag)}">
+  const detail = (x) => `<div class="border-b border-zinc-800 bg-zinc-900/40 px-2 py-1 text-xs">${x.sets.map((s) => `<div class="flex items-center gap-3 py-1 ${s.excluded ? "text-zinc-600 line-through" : "text-zinc-400"}">
+      <span class="w-24 shrink-0">${esc(s.date)}</span><span class="min-w-0 flex-1 truncate">${esc(s.score)}</span>
+      <span class="${s.won ? "text-emerald-400" : "text-rose-400"}">${s.won ? "G" : "P"}</span>
+      <button type="button" class="btn2" data-exclude="${esc(s.set_id)}" data-on="${s.excluded ? 0 : 1}" title="${s.excluded ? "Volver a contar este set" : "No contar este set (por ejemplo un DQ que start.gg no marca)"}">${s.excluded ? "Incluir" : "Excluir"}</button></div>`).join("")}</div>`;
+  const row = (x, kind) => `<div class="flex cursor-pointer items-baseline gap-3 border-b border-zinc-800 py-2 text-sm hover:bg-zinc-900/40" data-${kind}="${esc(x.tag)}" data-rid="${esc(x.id)}">
     <span class="min-w-0 flex-1 truncate">${esc(x.tag)}</span>
     <span class="text-xs text-zinc-500">${esc(x.last)}</span>
-    <span class="w-14 text-right tabular-nums ${x.w > x.l ? "text-emerald-400" : x.w < x.l ? "text-rose-400" : "text-zinc-400"}">${x.w} - ${x.l}</span></div>`;
+    <span class="w-14 text-right tabular-nums ${x.w > x.l ? "text-emerald-400" : x.w < x.l ? "text-rose-400" : "text-zinc-400"}">${x.w} - ${x.l}</span></div>${kind === "h2h" && openRival === x.id ? detail(x) : ""}`;
   const status = st.error
     ? `<p class="mt-3 text-sm text-rose-400">${esc(st.error)} <button type="button" class="btn2 ml-2" data-retry="${id}">Reintentar</button></p>`
     : st.loading && !st.done ? `<p class="mt-3 text-sm text-zinc-500">Bajando sus sets de start.gg (${st.sets.length} hasta ahora)...</p>` : "";
@@ -523,6 +530,20 @@ function sortTable(k) {
 }
 document.addEventListener("keydown", (e) => { const sh = e.target.closest?.("th[data-sort]"); if (sh && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); sortTable(sh.dataset.sort); } });
 document.addEventListener("click", async (e) => {
+  const ex = e.target.closest("[data-exclude]");
+  if (ex) {
+    const st = setsCache.get(Number($("#rivals")?.dataset.id)), on = ex.dataset.on === "1";
+    try {
+      await api(`/sets/${ex.dataset.exclude}/exclude`, on ? "POST" : "DELETE", on ? { reason: "excluido a mano desde el perfil" } : undefined);
+      st?.sets.filter((s) => s.set_id === ex.dataset.exclude).forEach((s) => { s.excluded = on ? 1 : 0; });
+      paintRivals(Number($("#rivals").dataset.id));
+      loadAllSets(); // el ranking también cambia
+      toast(on ? "Set excluido" : "Set incluido");
+    } catch (err) { toast(`No se pudo: ${err.message}`); }
+    return;
+  }
+  const rr = e.target.closest("[data-rid]");
+  if (rr) { openRival = openRival === rr.dataset.rid ? null : rr.dataset.rid; paintRivals(Number($("#rivals").dataset.id)); return; }
   const sh = e.target.closest("th[data-sort]");
   if (sh) { sortTable(sh.dataset.sort); return; }
   const tr = e.target.closest("tr[data-href]");
