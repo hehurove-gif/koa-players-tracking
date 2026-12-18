@@ -265,7 +265,7 @@ function tableArea() {
       <div class="mt-3 max-w-prose space-y-2 text-xs leading-relaxed text-zinc-400">
         <p>Es un rating por sets, parecido al de Schustats (modelo Bradley-Terry): cada set ganado o perdido cuenta según qué tan fuerte es el rival. Ganarle a alguien fuerte suma más que ganarle a alguien débil, y cuenta el récord directo contra cada quien.</p>
         <p>Los sets recientes pesan más (a un año pesan la mitad) y enfrentar a la misma persona más de 5 veces en el periodo pesa menos. Se necesitan al menos ${MIN_SETS} sets en el periodo. Cada player tiene sus propios puntos: el de más fuerza del roster vale 5000 y los demás son proporcionales a su fuerza (si alguien tiene la mitad de fuerza, tiene 2500).</p>
-        <p><b class="text-zinc-300">Total</b> es Puntos estándar con ajustes muy ligeros, y es lo que ordena la tabla. Los resultados mandan; después pesan, en este orden, la honestidad (hasta ±5%), la tierlist del personaje (hasta unos −3% a +5%) y su dificultad (hasta −1.5% a +2.5%). Cada ajuste se aplica solo si su columna está activada, y el porcentaje aparece junto al dato. Personaje solo se muestra.</p>
+        <p><b class="text-zinc-300">Total</b> es Puntos estándar con ajustes muy ligeros, y es lo que ordena la tabla. Los resultados mandan; después pesan, en este orden, la honestidad (hasta ±5%), la tierlist del personaje (hasta unos −3% a +5%) y su dificultad (hasta −1.5% a +2.5%). Cada ajuste se aplica solo si su columna está activada, y el porcentaje aparece junto al dato. Los porcentajes se suman: −2.5% de honestidad y +2.5% de dificultad se cancelan. Personaje solo se muestra.</p>
         <p>Es una aproximación al método público de Schustats, no una copia exacta.</p>
       </div>
     </details>`;

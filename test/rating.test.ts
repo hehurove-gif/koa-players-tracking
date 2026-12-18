@@ -88,8 +88,12 @@ describe("modificadores ligeros", () => {
     const d = Math.abs(modifierFactor({ difficulty: "muy_facil" }, mult, ["difficulty"]) - 1);
     expect(h).toBeGreaterThan(d); expect(t).toBeGreaterThan(d); expect(LIGHT.honesty).toBeGreaterThan(LIGHT.tier); expect(LIGHT.tier).toBeGreaterThan(LIGHT.difficulty);
   });
-  it("combina los modificadores activos multiplicándolos", () => {
+  it("suma los porcentajes de los modificadores activos (no los multiplica)", () => {
     const f = modifierFactor({ tier: "E", difficulty: "muy_dificil", honesty: "muy_honesto" }, mult, ["tier", "honesty", "difficulty"]);
-    expect(f).toBeCloseTo(1.05 * (1 + 0.15 * 0.32) * 1.025, 6);
+    expect(f).toBeCloseTo(1 + 0.05 + 0.15 * 0.32 + 0.025, 6);
+  });
+  it("caso Osha: robón (−2.5%) y muy difícil (+2.5%) se cancelan exactamente", () => {
+    const m = { tier: { "B+": 1 }, difficulty: { muy_dificil: 1.25 }, honesty: { robon: 0.95 } };
+    expect(modifierFactor({ tier: "B+", difficulty: "muy_dificil", honesty: "robon" }, m, ["tier", "honesty", "difficulty"])).toBeCloseTo(1, 12);
   });
 });

@@ -99,7 +99,7 @@ node test/fase4.e2e.cjs
 | 3 | No hay selector de orden ni simulaciones: un solo ranking |
 | 4 | El orden sale de los sets, no de los puntos por torneo (el de mejores puestos pero que pierde sus sets no queda primero) |
 | 5 | El #1 del roster vale 5000 y los demás son proporcionales, en puntos enteros; sin sets suficientes sale "—" y al final |
-| 6 | Total = Puntos estándar × los ajustes que muestran las columnas; los ajustes son ligeros (honestidad ±5%, tierlist −2.7% a +4.8%, dificultad ±2.5%); Personaje solo se muestra; con las tres columnas apagadas Total = Puntos estándar |
+| 6 | Total = Puntos estándar × (1 + la suma de los ajustes que muestran las columnas; los porcentajes se suman, no se multiplican); los ajustes son ligeros (honestidad ±5%, tierlist −2.7% a +4.8%, dificultad ±2.5%); Personaje solo se muestra; con las tres columnas apagadas Total = Puntos estándar |
 | 6b | Clic en un encabezado ordena por esa columna (Sets de mayor a menor, otro clic invierte, Player de A a Z); solo una columna marca el orden; el # sigue siendo la posición oficial por Total; Total de mayor a menor restaura el orden original |
 | 7 | Cada set cuenta una sola vez aunque los dos players estén en el tracker |
 | 8 | Muestra personaje, tierlist, honestidad y dificultad |

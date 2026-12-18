@@ -70,6 +70,7 @@ export const LIGHT = { honesty: 0.5, tier: 0.15, difficulty: 0.1 };
  * character: { tier, difficulty, honesty } de las reglas (puede ser undefined).
  * multipliers: rules.multipliers. active: Set o arreglo con "honesty" | "tier" | "difficulty".
  * Regresa el factor final por el que se multiplica el rating (1 = sin efecto).
+ * Los porcentajes de cada modificador se SUMAN (−2.5% y +2.5% dan 0), no se multiplican entre sí.
  */
 export function modifierFactor(character, multipliers, active) {
   if (!character) return 1;
@@ -77,7 +78,7 @@ export function modifierFactor(character, multipliers, active) {
   let f = 1;
   for (const k of Object.keys(LIGHT)) {
     const m = multipliers?.[k]?.[character[k]];
-    if (on.has(k) && typeof m === "number") f *= 1 + LIGHT[k] * (m - 1);
+    if (on.has(k) && typeof m === "number") f += LIGHT[k] * (m - 1);
   }
   return f;
 }

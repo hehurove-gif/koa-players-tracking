@@ -96,8 +96,8 @@ const check = (ok, what) => { console.log((ok ? 'PASA  ' : 'FALLA ') + what); if
       return { std: parseFloat(g('standard')), total: parseFloat(g('total')), h: fx('honesty'), t: fx('tier'), d: fx('difficulty') };
     }).filter(r => !isNaN(r.std)));
     const rowsOn = await totals();
-    const prod = r => [r.h, r.t, r.d].reduce((m, x) => m * (1 + (x ?? 0) / 100), 1);
-    check(rowsOn.length > 0 && rowsOn.every(r => Math.abs(r.total - r.std * prod(r)) < 1.2 + r.std * 0.003), 'Total es Puntos estándar por los ajustes que muestran las columnas');
+    const prod = r => 1 + [r.h, r.t, r.d].reduce((m, x) => m + (x ?? 0) / 100, 0);
+    check(rowsOn.length > 0 && rowsOn.every(r => Math.abs(r.total - r.std * prod(r)) < 1.2 + r.std * 0.003), 'Total es Puntos estándar más la suma de los ajustes que muestran las columnas');
     check(rowsOn.every(r => Math.abs(r.h ?? 0) <= 5.01 && (r.t ?? 0) >= -2.8 && (r.t ?? 0) <= 4.9 && Math.abs(r.d ?? 0) <= 2.51), 'los ajustes son muy ligeros: honestidad hasta ±5%, tierlist de −2.7% a +4.8%, dificultad hasta ±2.5%');
     await p.click('[data-col=main]'); await settle();
     check((await totals()).every((r, i) => r.total === rowsOn[i].total), 'Personaje solo se muestra: apagarlo no cambia el Total');
