@@ -40,6 +40,8 @@ async function createSchema(db: D1Database) {
     db.prepare(`CREATE TABLE IF NOT EXISTS sets_sync (
       player_id INTEGER PRIMARY KEY, next_page INTEGER, synced_at INTEGER NOT NULL)`),
     db.prepare(`CREATE TABLE IF NOT EXISTS koa_events (event_id TEXT PRIMARY KEY)`),
+    // Sets que el staff excluye a mano (por ejemplo un DQ que start.gg no marca en su API). Sobrevive a las re-descargas.
+    db.prepare(`CREATE TABLE IF NOT EXISTS sets_excluded (set_id TEXT PRIMARY KEY, reason TEXT)`),
     db.prepare(`CREATE TABLE IF NOT EXISTS event_meta (event_id TEXT PRIMARY KEY, name TEXT, tournament TEXT, videogame_id INTEGER, event_type INTEGER, entrants INTEGER, start_at INTEGER)`),
     db.prepare(`CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL)`),
     db.prepare(`CREATE TABLE IF NOT EXISTS rulesets (effective_from TEXT PRIMARY KEY, data TEXT NOT NULL)`),

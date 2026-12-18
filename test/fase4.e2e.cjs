@@ -163,6 +163,14 @@ const check = (ok, what) => { console.log((ok ? 'PASA  ' : 'FALLA ') + what); if
     check(ex.sets.filter(x => x[4] === '8001').length === 2, 'y sus sets sí cuentan');
     const cId = d.players.find(x => role[Number(x.startgg_user_id)] === 'C').id;
     check(ex.sets.filter(x => x[1] === cId).length === 9, 'los sets online, los ganados por DQ y las derrotas en un torneo donde quedó descalificado no cuentan en el ranking (las victorias sí)');
+    // Exclusión manual de un set (DQ que start.gg no marca): sale del ranking y vuelve al quitarla
+    const target = ex.sets.find(x => x[1] === cId && x[4] === '8001')[0];
+    const call = (m) => p.evaluate(([u, m]) => fetch(u, { method: m, headers: { 'content-type': 'application/json' }, body: m === 'POST' ? '{"reason":"DQ"}' : undefined }).then(r => r.json()), ['/api/sets/' + target + '/exclude', m]);
+    await call('POST');
+    check((await api('/api/sets')).sets.filter(x => x[1] === cId).length === 8 && !(await api('/api/sets')).sets.some(x => x[0] === target), 'un set excluido a mano ya no cuenta');
+    check((await api('/api/players/' + cId + '/sets')).sets.length === 8, 'el set excluido tampoco sale en el Head to Head del perfil');
+    await call('DELETE');
+    check((await api('/api/sets')).sets.filter(x => x[1] === cId).length === 9, 'quitar la exclusión lo regresa');
     const hh = await api('/api/players/' + cId + '/sets');
     check(hh.sets.filter(x => x.start_at === 1796000000).length === 2 && hh.sets.length === 6 + 2 + 1, 'el Head to Head del perfil también cuenta esos torneos (y no los de otro juego, ni online, ni DQ)');
 

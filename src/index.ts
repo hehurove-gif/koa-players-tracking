@@ -127,7 +127,8 @@ app.get("/api/sets", async (c) => {
     FROM sets s
     LEFT JOIN results r ON r.player_id = s.player_id AND r.event_id = s.event_id
     LEFT JOIN event_meta m ON m.event_id = s.event_id AND m.videogame_id = ?1 AND m.event_type = ?2 AND m.start_at IS NOT NULL
-    WHERE (r.event_id IS NOT NULL OR m.event_id IS NOT NULL) AND COALESCE(s.online, 0) = 0 AND COALESCE(s.dq, 0) = 0 AND COALESCE(r.disqualified, 0) = 0`).bind(ULTIMATE, SINGLES)
+    WHERE (r.event_id IS NOT NULL OR m.event_id IS NOT NULL) AND COALESCE(s.online, 0) = 0 AND COALESCE(s.dq, 0) = 0 AND COALESCE(r.disqualified, 0) = 0
+      AND s.set_id NOT IN (SELECT set_id FROM sets_excluded)`).bind(ULTIMATE, SINGLES)
     .all<{ set_id: string; player_id: number; opponent_id: string; won: number; event_id: string; extra: number; m_start: number | null; m_entrants: number | null; m_koa: number }>();
   const seen = new Set<string>();
   const sets: [string, number, string, number, string][] = [];
@@ -186,7 +187,8 @@ app.get("/api/players/:id/sets", async (c) => {
       FROM sets s
       LEFT JOIN results r ON r.player_id = s.player_id AND r.event_id = s.event_id
       LEFT JOIN event_meta m ON m.event_id = s.event_id AND m.videogame_id = ?2 AND m.event_type = ?3 AND m.start_at IS NOT NULL
-      WHERE s.player_id = ?1 AND (r.event_id IS NOT NULL OR m.event_id IS NOT NULL) AND COALESCE(s.online, 0) = 0 AND COALESCE(s.dq, 0) = 0 AND COALESCE(r.disqualified, 0) = 0 ORDER BY start_at DESC`).bind(id, ULTIMATE, SINGLES)
+      WHERE s.player_id = ?1 AND (r.event_id IS NOT NULL OR m.event_id IS NOT NULL) AND COALESCE(s.online, 0) = 0 AND COALESCE(s.dq, 0) = 0 AND COALESCE(r.disqualified, 0) = 0
+        AND s.set_id NOT IN (SELECT set_id FROM sets_excluded) ORDER BY start_at DESC`).bind(id, ULTIMATE, SINGLES)
       .all<{ opponent_id: string; opponent_tag: string; won: number; start_at: number; entrants: number | null }>(),
   ]);
   return c.json({
@@ -243,6 +245,20 @@ app.delete("/api/players/:id", async (c) => {
   return c.json({ ok: true });
 });
 
+// Excluir (o volver a incluir) un set a mano. Cuenta en todos los rankings y head to head. Sirve para DQ que start.gg no marca.
+app.post("/api/sets/:setId/exclude", async (c) => {
+  const setId = c.req.param("setId");
+  if (!/^\d+$/.test(setId)) return c.json({ error: "set inválido" }, 400);
+  const body = await c.req.json<{ reason?: string }>().catch(() => ({} as { reason?: string }));
+  await c.env.DB.prepare(`INSERT OR REPLACE INTO sets_excluded VALUES (?, ?)`).bind(setId, (body.reason ?? "").slice(0, 200)).run();
+  return c.json({ ok: true });
+});
+app.delete("/api/sets/:setId/exclude", async (c) => {
+  const setId = c.req.param("setId");
+  if (!/^\d+$/.test(setId)) return c.json({ error: "set inválido" }, 400);
+  await c.env.DB.prepare(`DELETE FROM sets_excluded WHERE set_id = ?`).bind(setId).run();
+  return c.json({ ok: true });
+});
 app.patch("/api/results/:player/:event", async (c) => {
   const b = await c.req.json<{ character?: string | null; excluded?: boolean }>();
   const res = await c.env.DB.prepare(`UPDATE results SET character = ?, excluded = ? WHERE player_id = ? AND event_id = ?`)
