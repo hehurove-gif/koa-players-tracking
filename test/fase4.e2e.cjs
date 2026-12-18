@@ -17,12 +17,15 @@ const eventsFor = (id) => { const r = role[id];
 const set = (id, event, mePlayer, rivalPlayer, rivalTag, won) => ({ id, winnerId: won ? 10 : 20, completedAt: 1796000100, displayScore: '3-1', event: { id: event },
   slots: [{ entrant: { id: 10, participants: [{ gamerTag: 'yo', player: { id: mePlayer } }] } }, { entrant: { id: 20, participants: [{ gamerTag: rivalTag, player: { id: rivalPlayer } }] } }] });
 const PID = (id) => 100000 + Number(id);
-const EXT = 7001;
+const EXT = 7001, NEW = 600, h2h = [];
 const setsFor = (id) => { const r = role[id], me = PID(id), out = [];
   const ext = (n, wins) => { for (let i = 0; i < n; i++) out.push(set(r + 'ext' + i, 300 + (i % 3), me, EXT, 'Externo', i < wins)); };
   if (r === 'A') { for (let i = 0; i < 6; i++) out.push(set(900 + i, 300 + (i % 3), me, PID(uid(B)), B.tag, true)); ext(4, 3); }
   if (r === 'B') { for (let i = 0; i < 6; i++) out.push(set(900 + i, 300 + (i % 3), me, PID(uid(A)), A.tag, false)); ext(4, 1); }
-  if (r === 'C') ext(6, 3);
+  if (r === 'C') { ext(6, 3);
+    // Torneos que start.gg no trae en los resultados del player: 8001 es Ultimate singles (cuenta), 8002 es de otro juego (no cuenta)
+    out.push(set(r + 'x0', 8001, me, EXT, 'Externo', true), set(r + 'x1', 8001, me, EXT, 'Externo', false), set(r + 'x2', 8002, me, EXT, 'Externo', true)); }
+  if (Number(id) === NEW) return [set(7700, 500, me, PID(uid(A)), A.tag, true), set(7701, 500, me, EXT, 'Externo', false)];
   return out.map((s, i) => typeof s.id === 'string' ? { ...s, id: 5000 + i + Number(id) % 1000 } : s); };
 const mock = http.createServer((req, res) => { let b = ''; req.on('data', c => b += c).on('end', () => {
   const q = JSON.parse(b), v = q.variables;
@@ -30,8 +33,11 @@ const mock = http.createServer((req, res) => { let b = ''; req.on('data', c => b
   let data;
   if (q.query.includes('KoaEventos')) data = { tournaments: page([]), calendario: { tournaments: page([]) } };
   else if (q.query.includes('query PlayerId')) data = { user: { player: { id: PID(v.id) } } };
-  else if (q.query.includes('query S')) data = { user: { player: { id: PID(v.id), sets: page(setsFor(v.id)) } } };
-  else if (q.query.includes('query U')) data = { user: { id: uid(roster.find(r => r.slug === v.slug) || A), player: { gamerTag: 'x' } } };
+  else if (q.query.includes('query EventMeta')) { data = {}; [...q.query.matchAll(/(e\d+): event\(id: (\d+)\)/g)].forEach(([, k, id]) => data[k] = Number(id) >= 8000
+    ? { id: Number(id), name: 'Evento ' + id, startAt: 1796000000, numEntrants: 64, type: 1, videogame: { id: Number(id) === 8002 ? 1 : 1386 }, tournament: { name: 'Torneo ' + id } } : null); }
+  else if (q.query.includes('query S')) { const opp = (q.query.match(/opponentId: (\d+)/) || [])[1]; if (opp) h2h.push(opp);
+    data = { user: { player: { id: PID(v.id), sets: page(setsFor(v.id).filter(s => !opp || s.slots[1].entrant.participants[0].player.id === Number(opp))) } } }; }
+  else if (q.query.includes('query U')) data = { user: { id: v.slug === 'user/258' ? NEW : uid(roster.find(r => r.slug === v.slug) || A), player: { gamerTag: 'x' } } };
   else data = { user: { events: page(eventsFor(Number(v.id))) } };
   res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ data }));
 }); }).listen(9914);
@@ -72,9 +78,9 @@ const check = (ok, what) => { console.log((ok ? 'PASA  ' : 'FALLA ') + what); if
     check(order.slice(0, 3).join() === [A.tag, C.tag, B.tag].join(), 'el orden sale de los sets: le gana a todos, luego el del medio, luego el que pierde sus sets');
     const pts = (tag) => { const id = d.players.find(x => x.tag === tag).id; const rs = d.results.filter(r => r.player_id === id && r.points !== null); return rs.reduce((s, r) => s + r.points, 0) / rs.length; };
     check(pts(B.tag) > pts(A.tag), 'aunque B tenga mejores puestos (más puntos por torneo), el ranking no se mueve por eso');
-    check(await cellOf(A.tag, 'standard') === '100.0', 'el #1 del roster vale 100 en Puntos estándar');
+    check(await cellOf(A.tag, 'standard') === '5000', 'el #1 del roster vale 5000 en Puntos estándar');
     const sB = parseFloat(await cellOf(B.tag, 'standard'));
-    check(sB > 0 && sB < 100, 'los demás son proporcionales a su fuerza');
+    check(sB > 0 && sB < 5000 && Number.isInteger(sB), 'los demás son proporcionales a su fuerza');
     check(await cellOf(order[3], 'standard') === '—', 'quien no tiene sets suficientes sale con "—" y después de quien sí');
     // Modificadores ligeros: Total = Puntos estándar × (1 + efecto de cada columna activa)
     const totals = () => p.locator('[data-row]').evaluateAll(es => es.map(e => {
@@ -84,7 +90,7 @@ const check = (ok, what) => { console.log((ok ? 'PASA  ' : 'FALLA ') + what); if
     }).filter(r => !isNaN(r.std)));
     const rowsOn = await totals();
     const prod = r => [r.h, r.t, r.d].reduce((m, x) => m * (1 + (x ?? 0) / 100), 1);
-    check(rowsOn.length > 0 && rowsOn.every(r => Math.abs(r.total - r.std * prod(r)) < 0.11), 'Total es Puntos estándar por los ajustes que muestran las columnas');
+    check(rowsOn.length > 0 && rowsOn.every(r => Math.abs(r.total - r.std * prod(r)) < 1.2 + r.std * 0.003), 'Total es Puntos estándar por los ajustes que muestran las columnas');
     check(rowsOn.every(r => Math.abs(r.h ?? 0) <= 5.01 && (r.t ?? 0) >= -2.8 && (r.t ?? 0) <= 4.9 && Math.abs(r.d ?? 0) <= 2.51), 'los ajustes son muy ligeros: honestidad hasta ±5%, tierlist de −2.7% a +4.8%, dificultad hasta ±2.5%');
     await p.click('[data-col=main]'); await settle();
     check((await totals()).every((r, i) => r.total === rowsOn[i].total), 'Personaje solo se muestra: apagarlo no cambia el Total');
@@ -142,6 +148,20 @@ const check = (ok, what) => { console.log((ok ? 'PASA  ' : 'FALLA ') + what); if
     await p.click('th[data-sort=total]'); await settle();
     if (await p.locator('th[data-sort=total][aria-sort=ascending]').count()) { await p.click('th[data-sort=total]'); await settle(); }
     check(sortedBy(nums(await col('total')), 'desc') && (await rows())[0] === A.tag, 'Total de mayor a menor deja el orden original');
+
+    // Torneos fuera de los resultados del player: cuentan si son de Ultimate singles
+    const ex = await api('/api/sets');
+    check(ex.events && ex.events['8001'] && ex.events['8001'][1] === 64, 'los torneos de Ultimate singles que no están en los resultados del player entran con su fecha y entrants');
+    check(!ex.events['8002'] && !ex.sets.some(x => x[4] === '8002'), 'los de otro juego no cuentan');
+    check(ex.sets.filter(x => x[4] === '8001').length === 2, 'y sus sets sí cuentan');
+
+    // Agregar un player nuevo: baja sets al instante, y primero el historial contra el roster
+    const before = h2h.length;
+    const added = await p.evaluate(() => fetch('/api/players', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url: 'https://www.start.gg/user/258' }) }).then(r => r.json()));
+    check(added.id && added.done === true, 'al agregar a alguien responde con su primera tanda de sets ya bajada');
+    check(h2h.length > before, 'baja primero el historial directo contra los players del roster (opponentId)');
+    const mine = await api('/api/players/' + added.id + '/sets');
+    check(mine.sets.length === 2, 'sus sets ya están disponibles sin pedir nada más');
 
     const s = await api('/api/sets');
     check(['A', 'B', 'C'].every(r => s.players[d.players.find(x => role[Number(x.startgg_user_id)] === r).id]), 'guarda con qué ID de start.gg aparece cada player como rival');

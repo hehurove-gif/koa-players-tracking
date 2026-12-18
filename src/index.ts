@@ -1,8 +1,8 @@
 import { Hono, type Context } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
-import { ensureSchema, getRulesets, saveResults, syncKoaEvents, syncSets } from "./db";
+import { ensureSchema, getRulesets, saveResults, syncEventMeta, syncKoaEvents, syncSets } from "./db";
 import { merit, mexicoDate, multiplier, points, rulesFor, spr, type Rules } from "./scoring";
-import { fetchPlayerId, fetchResults, findUser, parseUserSlug, type Fetcher } from "./startgg";
+import { fetchPlayerId, fetchResults, findUser, parseUserSlug, ULTIMATE, SINGLES, type Fetcher } from "./startgg";
 
 type Env = { DB: D1Database; ASSETS: Fetcher_; BASE_PATH?: string; STARTGG_OWNER_ID?: string; STAFF_PASSWORD?: string; STARTGG_TOKEN?: string; STARTGG_URL?: string };
 type Fetcher_ = { fetch: (request: Request) => Promise<Response> };
@@ -112,17 +112,26 @@ app.get("/api/sets", async (c) => {
       await db.prepare(`UPDATE players SET sg_player_id = ? WHERE id = ?`).bind(id, p.id).run();
     }
   }
-  const rows = await db.prepare(`SELECT s.set_id, s.player_id, s.opponent_id, s.won, s.event_id
-    FROM sets s JOIN results r ON r.player_id = s.player_id AND r.event_id = s.event_id`)
-    .all<{ set_id: string; player_id: number; opponent_id: string; won: number; event_id: string }>();
+  // Sets de torneos que están en los resultados del player, más los de torneos de Ultimate singles que start.gg
+  // no incluye en sus resultados (se conocen por event_meta). Esos traen su fecha y entrants en `events`.
+  const rows = await db.prepare(`SELECT s.set_id, s.player_id, s.opponent_id, s.won, s.event_id,
+      r.event_id IS NULL AS extra, m.start_at AS m_start, m.entrants AS m_entrants,
+      EXISTS (SELECT 1 FROM koa_events k WHERE k.event_id = s.event_id) AS m_koa
+    FROM sets s
+    LEFT JOIN results r ON r.player_id = s.player_id AND r.event_id = s.event_id
+    LEFT JOIN event_meta m ON m.event_id = s.event_id AND m.videogame_id = ?1 AND m.event_type = ?2 AND m.start_at IS NOT NULL
+    WHERE r.event_id IS NOT NULL OR m.event_id IS NOT NULL`).bind(ULTIMATE, SINGLES)
+    .all<{ set_id: string; player_id: number; opponent_id: string; won: number; event_id: string; extra: number; m_start: number | null; m_entrants: number | null; m_koa: number }>();
   const seen = new Set<string>();
   const sets: [string, number, string, number, string][] = [];
+  const events: Record<string, [number, number | null, number]> = {};
   for (const r of rows.results) {
+    if (r.extra && r.m_start !== null) events[r.event_id] = [r.m_start, r.m_entrants, r.m_koa];
     if (seen.has(r.set_id)) continue;
     seen.add(r.set_id);
     sets.push([r.set_id, r.player_id, r.opponent_id, r.won, r.event_id]);
   }
-  return c.json({ players: Object.fromEntries(players.map((p) => [p.id, p.sg_player_id])), sets });
+  return c.json({ players: Object.fromEntries(players.map((p) => [p.id, p.sg_player_id])), sets, events });
 });
 
 app.post("/api/players", async (c) => {
@@ -138,7 +147,14 @@ app.post("/api/players", async (c) => {
     const rows = await fetchResults(token, user.id, FULL_PAGES, fetcher(c.env));
     const ins = await c.env.DB.prepare(`INSERT INTO players (startgg_user_id, slug, tag, contender) VALUES (?,?,?,?) RETURNING id`).bind(user.id, slug, user.tag, contender === true ? 1 : 0).first<{ id: number }>();
     await saveResults(c.env.DB, ins!.id, rows);
-    return c.json({ id: ins!.id });
+    // Enseguida baja la primera tanda de sets (primero el historial contra el roster). Si falla, no se pierde el player:
+    // la pantalla sigue pidiendo tandas y el cron termina el resto.
+    let done = false;
+    try {
+      done = await syncSets(c.env.DB, token, ins!.id, user.id, fetcher(c.env));
+      await syncEventMeta(c.env.DB, token, fetcher(c.env));
+    } catch (e) { console.error(`sets al agregar ${user.tag}: ${(e as Error).message}`); }
+    return c.json({ id: ins!.id, done });
   } catch (e) { return fail(c, 502, (e as Error).message); }
 });
 
@@ -176,7 +192,9 @@ app.post("/api/players/:id/sets", async (c) => {
   if (!p) return fail(c, 404, "Ese player no existe");
   if (isPending(p)) return fail(c, 409, "Primero tiene que terminar de bajar su historial de torneos");
   try {
-    return c.json({ done: await syncSets(c.env.DB, token, p.id, p.startgg_user_id, fetcher(c.env)) });
+    const done = await syncSets(c.env.DB, token, p.id, p.startgg_user_id, fetcher(c.env));
+    await syncEventMeta(c.env.DB, token, fetcher(c.env)).catch((e) => console.error(`event_meta: ${(e as Error).message}`));
+    return c.json({ done });
   } catch (e) { return fail(c, 502, (e as Error).message); }
 });
 
@@ -291,5 +309,8 @@ export default {
         await env.DB.prepare(`UPDATE sets_sync SET synced_at = unixepoch() WHERE player_id = ?`).bind(s.id).run();
       }
     }
+    // Y los datos de torneos que tienen sets pero no están en los resultados (para que esos sets cuenten).
+    try { await syncEventMeta(env.DB, env.STARTGG_TOKEN, fetcher(env)); }
+    catch (e) { console.error(`event_meta: ${(e as Error).message}`); }
   },
 };

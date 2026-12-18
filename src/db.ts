@@ -1,6 +1,6 @@
 import defaults from "./default-rules.json";
 import type { Rules, Ruleset } from "./scoring";
-import { fetchKoaEventIds, fetchSets, type FetchedResult, type Fetcher } from "./startgg";
+import { fetchEventMeta, fetchKoaEventIds, fetchSets, type FetchedResult, type FetchedSet, type Fetcher } from "./startgg";
 import roster from "./roster.json";
 
 export async function ensureSchema(db: D1Database) {
@@ -31,6 +31,7 @@ async function createSchema(db: D1Database) {
     db.prepare(`CREATE TABLE IF NOT EXISTS sets_sync (
       player_id INTEGER PRIMARY KEY, next_page INTEGER, synced_at INTEGER NOT NULL)`),
     db.prepare(`CREATE TABLE IF NOT EXISTS koa_events (event_id TEXT PRIMARY KEY)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS event_meta (event_id TEXT PRIMARY KEY, name TEXT, tournament TEXT, videogame_id INTEGER, event_type INTEGER, entrants INTEGER, start_at INTEGER)`),
     db.prepare(`CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL)`),
     db.prepare(`CREATE TABLE IF NOT EXISTS rulesets (effective_from TEXT PRIMARY KEY, data TEXT NOT NULL)`),
     db.prepare(`INSERT INTO rulesets SELECT '0000-01-01', ?1 WHERE NOT EXISTS (SELECT 1 FROM rulesets)`)
@@ -75,7 +76,18 @@ const SET_PAGES = 10;
 export async function syncSets(db: D1Database, token: string, playerId: number, userId: string, f: Fetcher) {
   const state = await db.prepare(`SELECT next_page FROM sets_sync WHERE player_id = ?`).bind(playerId).first<{ next_page: number | null }>();
   const complete = state !== null && state.next_page === null;
-  const { sets, nextPage, playerId: sgPlayerId } = await fetchSets(token, userId, state?.next_page ?? 1, complete ? 2 : SET_PAGES, f);
+  // Primera vez: antes que nada, el historial directo contra cada player del roster (lo que más pesa en el ranking).
+  const rivals: FetchedSet[] = [];
+  if (state === null) {
+    const { results } = await db.prepare(`SELECT sg_player_id FROM players WHERE sg_player_id IS NOT NULL AND id != ?`).bind(playerId).all<{ sg_player_id: string }>();
+    for (const r of results) {
+      try { rivals.push(...(await fetchSets(token, userId, 1, 1, f, r.sg_player_id)).sets); }
+      catch (e) { console.error(`h2h ${playerId} vs ${r.sg_player_id}: ${(e as Error).message}`); }
+    }
+  }
+  const fetched = await fetchSets(token, userId, state?.next_page ?? 1, complete ? 2 : SET_PAGES, f);
+  const { nextPage, playerId: sgPlayerId } = fetched;
+  const sets = [...rivals, ...fetched.sets];
   const next = complete ? null : nextPage;
   const stmt = db.prepare(`INSERT OR REPLACE INTO sets VALUES (?1,?2,?3,?4,?5,?6,?7)`);
   await db.batch([
@@ -85,6 +97,22 @@ export async function syncSets(db: D1Database, token: string, playerId: number, 
       ON CONFLICT (player_id) DO UPDATE SET next_page = ?2, synced_at = unixepoch()`).bind(playerId, next),
   ]);
   return next === null;
+}
+
+/**
+ * Guarda los datos de los torneos que tienen sets pero no están en los resultados de ese player.
+ * Sin esto esos sets no cuentan en el rating. Los que start.gg no devuelve se guardan vacíos para no reintentarlos siempre.
+ */
+export async function syncEventMeta(db: D1Database, token: string, f: Fetcher, limit = 50) {
+  const { results } = await db.prepare(`SELECT DISTINCT s.event_id FROM sets s
+    LEFT JOIN results r ON r.player_id = s.player_id AND r.event_id = s.event_id
+    LEFT JOIN event_meta m ON m.event_id = s.event_id
+    WHERE r.event_id IS NULL AND m.event_id IS NULL LIMIT ?`).bind(limit).all<{ event_id: string }>();
+  if (!results.length) return 0;
+  const metas = await fetchEventMeta(token, results.map((r) => r.event_id), f);
+  const stmt = db.prepare(`INSERT OR REPLACE INTO event_meta VALUES (?1,?2,?3,?4,?5,?6,?7)`);
+  await db.batch(metas.map((m) => stmt.bind(m.eventId, m.name, m.tournament, m.videogameId, m.eventType, m.entrants, m.startAt)));
+  return metas.length;
 }
 
 /** Actualiza qué eventos son de KOA, como mucho cada 6 horas. */

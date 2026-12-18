@@ -97,7 +97,7 @@ node test/fase4.e2e.cjs
 | 2 | La tabla trae Player, Personaje, Tierlist, Honestidad, Dificultad, Puntos estándar y Total, en ese orden |
 | 3 | No hay selector de orden ni simulaciones: un solo ranking |
 | 4 | El orden sale de los sets, no de los puntos por torneo (el de mejores puestos pero que pierde sus sets no queda primero) |
-| 5 | El #1 vale 100 y los demás son proporcionales; sin sets suficientes sale "—" y al final |
+| 5 | El #1 del roster vale 5000 y los demás son proporcionales, en puntos enteros; sin sets suficientes sale "—" y al final |
 | 6 | Total = Puntos estándar × los ajustes que muestran las columnas; los ajustes son ligeros (honestidad ±5%, tierlist −2.7% a +4.8%, dificultad ±2.5%); Personaje solo se muestra; con las tres columnas apagadas Total = Puntos estándar |
 | 6b | Clic en un encabezado ordena por esa columna (Sets de mayor a menor, otro clic invierte, Player de A a Z); solo una columna marca el orden; el # sigue siendo la posición oficial por Total; Total de mayor a menor restaura el orden original |
 | 7 | Cada set cuenta una sola vez aunque los dos players estén en el tracker |
@@ -107,3 +107,7 @@ node test/fase4.e2e.cjs
 | 11 | El API guarda el ID de start.gg de cada player y no repite sets |
 | 12 | El perfil explica Puntos por torneo, Mérito y SPR |
 | 13 | En celular la página no se desborda |
+| 14 | Torneos de Ultimate singles que start.gg no incluye en los resultados del player entran al rating con su fecha y entrants (`events` del API); los de otro juego no |
+| 15 | Al agregar un player responde con su primera tanda de sets ya bajada |
+| 16 | Esa primera tanda empieza por el historial directo contra cada player del roster (`opponentId`) |
+| 17 | Los sets del player nuevo están disponibles sin pedir nada más |

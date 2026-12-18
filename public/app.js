@@ -18,6 +18,7 @@ let filling = false;
 // Ranking estándar: rating por sets estilo Schustats. Los sets se piden aparte y el rating se calcula aquí,
 // así cambia al instante con las fechas y filtros sin pedirle nada al servidor.
 const MIN_SETS = 5;
+const SCALE = 5000; // puntos del de más fuerza del roster; los demás son proporcionales
 const COLS = [["main", "Personaje"], ["tier", "Tierlist"], ["honesty", "Honestidad"], ["difficulty", "Dificultad"]];
 const hidden = new Set((() => { try { return JSON.parse(localStorage.getItem("koa-hidden-cols") ?? "[]"); } catch { return []; } })());
 let sortKey = "total", sortDir = "desc"; // orden de la tabla; por defecto, por Total de mayor a menor
@@ -28,21 +29,23 @@ async function loadAllSets() {
   try {
     const [r, mod] = await Promise.all([api("/sets"), import("./rating.js")]);
     rateFn = mod.rate; modFn = mod.modifierFactor;
-    const changed = !setsData || setsData.sets.length !== r.sets.length || JSON.stringify(setsData.players) !== JSON.stringify(r.players);
+    const changed = !setsData || setsData.sets.length !== r.sets.length || Object.keys(setsData.events ?? {}).length !== Object.keys(r.events ?? {}).length || JSON.stringify(setsData.players) !== JSON.stringify(r.players);
     setsData = r; setsFailed = false;
     if (changed && onHome() && data) refreshTable();
   } catch { setsFailed = true; if (onHome() && data) refreshTable(); }
 }
 function ratings() {
   if (!setsData || !rateFn) return null;
-  const key = [from, to, minEntrants, koaOnly, data.results.length, setsData.sets.length].join("|");
+  const key = [from, to, minEntrants, koaOnly, data.results.length, setsData.sets.length, Object.keys(setsData.events ?? {}).length].join("|");
   if (ratingMemo.key === key) return ratingMemo.value;
   const byResult = new Map(data.results.map((r) => [r.player_id + "|" + r.event_id, r]));
   const dbBySg = new Map();
   for (const [id, sg] of Object.entries(setsData.players)) if (sg && !dbBySg.has(sg)) dbBySg.set(sg, Number(id));
   const list = [];
   for (const [, pid, opp, won, ev] of setsData.sets) {
-    const r = byResult.get(pid + "|" + ev);
+    // Torneos que start.gg no incluye en los resultados del player traen su fecha en setsData.events.
+    const x = setsData.events?.[ev];
+    const r = byResult.get(pid + "|" + ev) ?? (x && { start_at: x[0], date: day(new Date(x[0] * 1000)), entrants: x[1], koa: !!x[2] });
     if (!r || !inRange(r) || (r.entrants ?? 0) < minEntrants || (koaOnly && !r.koa)) continue;
     const other = dbBySg.get(opp);
     list.push({ a: "p" + pid, b: other ? "p" + other : "o" + opp, aWon: !!won, t: r.start_at });
@@ -165,9 +168,9 @@ function tableArea() {
   const ranked = roster.filter((x) => x.n >= min).sort(byStrength);
   const rest = roster.filter((x) => x.n < min);
   const contenders = stats.filter((x) => x.p.contender).sort((a, b) => (b.n > 0) - (a.n > 0) || (b.n ? byStrength(a, b) : 0));
-  // Puntos estándar: el de más fuerza del roster vale 100 y los demás son proporcionales. Total = estándar × modificadores ligeros.
+  // Puntos estándar: el de más fuerza del roster vale 5000 y los demás son proporcionales. Total = estándar × modificadores ligeros.
   const leader = ranked.reduce((m, x) => x.strength !== null && x.strength > m ? x.strength : m, 0) || null;
-  const std = (x) => x.strength === null || leader === null ? null : (100 * x.strength) / leader;
+  const std = (x) => x.strength === null || leader === null ? null : (SCALE * x.strength) / leader;
   const total = (x) => { const v = std(x); return v === null ? null : v * x.factor; };
   const rated = ranked.filter((x) => x.strength !== null);
   const sub = (x) => {
@@ -218,7 +221,7 @@ function tableArea() {
     return `<td class="${cell}" data-cell="${k}">${c ? esc(k === "tier" ? c.tier : LABEL[c[k]] ?? c[k]) + fx : dash}</td>`;
   };
   const row = (x, pos) => {
-    const v = std(x), shown = pending ? "…" : v === null ? dash : v.toFixed(1), t = total(x), shownTotal = pending ? "…" : t === null ? dash : t.toFixed(1), note = sub(x);
+    const v = std(x), shown = pending ? "…" : v === null ? dash : Math.round(v), t = total(x), shownTotal = pending ? "…" : t === null ? dash : Math.round(t), note = sub(x);
     return `<tr data-row="${esc(x.p.tag)}" data-href="#/player/${x.p.id}" class="cursor-pointer hover:bg-zinc-900">
       <td class="${cell} text-center font-display text-lg tabular-nums ${pos && pos <= 3 ? "text-ember" : "text-zinc-500"}">${pos ?? ""}</td>
       <td class="${cell}"><a href="#/player/${x.p.id}" class="font-medium hover:underline">${esc(x.p.tag)}</a>${note ? `<span class="block text-xs text-zinc-500">${esc(note)}</span>` : ""}</td>
@@ -246,7 +249,7 @@ function tableArea() {
     <div class="mt-4 overflow-x-auto rounded-md border border-zinc-700">
       <table id="ranking" class="w-full min-w-[640px] border-collapse text-sm">
         <thead class="bg-zinc-800 text-xs text-zinc-300"><tr>
-          ${th("#", "w-10 text-center", "Posición oficial, por Total")}${th("Player", "text-left", "", "player")}${visible.map(([k, l]) => th(l, "text-left", "", k)).join("")}${th("Torneos", "text-right", "Torneos que cuentan en el periodo", "torneos")}${th("Sets", "text-right", "Sets que entran al rating en el periodo", "sets")}${th("Puntos estándar", "text-right text-ember", "Rating por sets estilo Schustats. El #1 del roster vale 100", "standard")}${th("Total", "text-right", "Puntos estándar con los modificadores activos. Define la posición #", "total")}
+          ${th("#", "w-10 text-center", "Posición oficial, por Total")}${th("Player", "text-left", "", "player")}${visible.map(([k, l]) => th(l, "text-left", "", k)).join("")}${th("Torneos", "text-right", "Torneos que cuentan en el periodo", "torneos")}${th("Sets", "text-right", "Sets que entran al rating en el periodo", "sets")}${th("Puntos estándar", "text-right text-ember", "Rating por sets estilo Schustats, en puntos propios de cada quien. El #1 del roster vale 5000", "standard")}${th("Total", "text-right", "Puntos estándar con los modificadores activos. Define la posición #", "total")}
         </tr></thead>
         <tbody id="ranked">${rows || message(`Nadie tiene ${min} ${min === 1 ? "torneo" : "torneos"} que cuenten con estos filtros. Amplía el periodo o baja el mínimo.`)}</tbody>
         ${rest.length ? `<tbody id="unranked">${section("Sin suficientes torneos en este periodo")}${rest.map((x) => row(x, null)).join("")}</tbody>` : ""}
@@ -258,7 +261,7 @@ function tableArea() {
       <summary class="cursor-pointer text-sm text-zinc-300">¿Cómo se calcula Puntos estándar?</summary>
       <div class="mt-3 max-w-prose space-y-2 text-xs leading-relaxed text-zinc-400">
         <p>Es un rating por sets, parecido al de Schustats (modelo Bradley-Terry): cada set ganado o perdido cuenta según qué tan fuerte es el rival. Ganarle a alguien fuerte suma más que ganarle a alguien débil, y cuenta el récord directo contra cada quien.</p>
-        <p>Los sets recientes pesan más (a un año pesan la mitad) y enfrentar a la misma persona más de 5 veces en el periodo pesa menos. Se necesitan al menos ${MIN_SETS} sets en el periodo. El de más fuerza del roster vale 100 y los demás son proporcionales.</p>
+        <p>Los sets recientes pesan más (a un año pesan la mitad) y enfrentar a la misma persona más de 5 veces en el periodo pesa menos. Se necesitan al menos ${MIN_SETS} sets en el periodo. Cada player tiene sus propios puntos: el de más fuerza del roster vale 5000 y los demás son proporcionales a su fuerza (si alguien tiene la mitad de fuerza, tiene 2500).</p>
         <p><b class="text-zinc-300">Total</b> es Puntos estándar con ajustes muy ligeros, y es lo que ordena la tabla. Los resultados mandan; después pesan, en este orden, la honestidad (hasta ±5%), la tierlist del personaje (hasta unos −3% a +5%) y su dificultad (hasta −1.5% a +2.5%). Cada ajuste se aplica solo si su columna está activada, y el porcentaje aparece junto al dato. Personaje solo se muestra.</p>
         <p>Es una aproximación al método público de Schustats, no una copia exacta.</p>
       </div>

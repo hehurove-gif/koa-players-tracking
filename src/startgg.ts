@@ -111,7 +111,9 @@ type SetsData = {
 };
 
 /** Sets 1v1 terminados del player, desde startPage y por un máximo de maxPages. nextPage es null cuando ya no hay más. */
-export async function fetchSets(token: string, userId: string, startPage: number, maxPages: number, f: Fetcher) {
+export async function fetchSets(token: string, userId: string, startPage: number, maxPages: number, f: Fetcher, opponentId?: string) {
+  // Con opponentId start.gg devuelve solo el historial directo contra ese rival, del más reciente al más antiguo.
+  const vs = opponentId && /^\d+$/.test(opponentId) ? `, opponentId: ${opponentId}` : "";
   const sets: FetchedSet[] = [];
   let playerId: string | null = null;
   for (let page = startPage; page < startPage + maxPages; page++) {
@@ -121,7 +123,7 @@ export async function fetchSets(token: string, userId: string, startPage: number
         user(id: $id) {
           player {
             id
-            sets(page: $page, perPage: 25) {
+            sets(page: $page, perPage: 25${vs}) {
               pageInfo { totalPages }
               nodes {
                 id winnerId completedAt displayScore
@@ -191,3 +193,22 @@ export async function fetchKoaEventIds(token: string, ownerId: string, f: Fetche
   }
   return [...ids];
 }
+
+export type EventMeta = { eventId: string; name: string; tournament: string; videogameId: number | null; eventType: number | null; entrants: number | null; startAt: number | null };
+
+/**
+ * Datos de torneos que aparecen en los sets pero no en los resultados del player (por ejemplo, torneos sin posiciones finales).
+ * Con eso se sabe si son de Ultimate singles y cuándo fueron. Una sola consulta con alias para varios eventos.
+ */
+export async function fetchEventMeta(token: string, eventIds: string[], f: Fetcher): Promise<EventMeta[]> {
+  const ids = eventIds.filter((id) => /^\d+$/.test(id));
+  if (!ids.length) return [];
+  const body = ids.map((id, i) => `e${i}: event(id: ${id}) { id name startAt numEntrants type videogame { id } tournament { name } }`).join("\n");
+  const data = await gql<Record<string, { id: number; name: string | null; startAt: number | null; numEntrants: number | null; type: number | null; videogame: { id: number } | null; tournament: { name: string } | null } | null>>(
+    token, `query EventMeta { ${body} }`, {}, f);
+  return ids.map((id, i) => {
+    const e = data[`e${i}`];
+    return { eventId: id, name: e?.name ?? "", tournament: e?.tournament?.name ?? "", videogameId: e?.videogame?.id ?? null, eventType: e?.type ?? null, entrants: e?.numEntrants ?? null, startAt: e?.startAt ?? null };
+  });
+}
+export { ULTIMATE, SINGLES };
