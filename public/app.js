@@ -20,6 +20,7 @@ let filling = false;
 const MIN_SETS = 5;
 const COLS = [["main", "Personaje"], ["tier", "Tierlist"], ["honesty", "Honestidad"], ["difficulty", "Dificultad"]];
 const hidden = new Set((() => { try { return JSON.parse(localStorage.getItem("koa-hidden-cols") ?? "[]"); } catch { return []; } })());
+let sortKey = "total", sortDir = "desc"; // orden de la tabla; por defecto, por Total de mayor a menor
 const saveHidden = () => { try { localStorage.setItem("koa-hidden-cols", JSON.stringify([...hidden])); } catch { /* sin almacenamiento */ } };
 let setsData = null, setsFailed = false, rateFn = null, modFn = null, ratingMemo = { key: "", value: null };
 const onHome = () => !location.hash || location.hash === "#/";
@@ -179,6 +180,31 @@ function tableArea() {
     }
     return parts.join(" · ");
   };
+  const posOf = new Map(); // posición oficial (por Total), aunque la tabla se ordene por otra columna
+  ranked.forEach((x, i) => { const v = total(x); if (v === null) return; posOf.set(x, !i || v.toFixed(6) !== total(ranked[i - 1])?.toFixed(6) ? i + 1 : posOf.get(ranked[i - 1])); });
+  const sortVal = (x, k) => {
+    const c = data.rules.characters[x.p.main], m = data.rules.multipliers;
+    switch (k) {
+      case "player": return x.p.tag.toLowerCase();
+      case "main": return x.p.main || null;
+      case "tier": return c ? -(m.tier[c.tier] ?? 1) : null; // mayor = mejor tier
+      case "honesty": return c ? m.honesty[c.honesty] ?? 1 : null; // mayor = más honesto
+      case "difficulty": return c ? m.difficulty[c.difficulty] ?? 1 : null; // mayor = más difícil
+      case "torneos": return x.n;
+      case "sets": return x.sets;
+      case "standard": return std(x);
+      default: return total(x);
+    }
+  };
+  const byColumn = (a, b) => {
+    const va = sortVal(a, sortKey), vb = sortVal(b, sortKey);
+    if (va === null || vb === null) return (va === null) - (vb === null); // sin dato siempre al final
+    const d = typeof va === "string" ? va.localeCompare(vb, "es") : va - vb;
+    return (sortDir === "asc" ? d : -d) || byStrength(a, b);
+  };
+  const custom = !(sortKey === "total" && sortDir === "desc");
+  const shownRanked = custom ? [...ranked].sort(byColumn) : ranked;
+  const shownContenders = custom ? [...contenders].sort(byColumn) : contenders;
   const visible = COLS.filter(([k]) => !hidden.has(k));
   const span = 2 + visible.length + 4;
   const cell = "border border-zinc-800 px-3 py-2";
@@ -204,8 +230,7 @@ function tableArea() {
   };
   const section = (t) => `<tr><th colspan="${span}" class="border border-zinc-800 bg-zinc-900 px-3 py-2 text-left text-xs font-medium text-zinc-400">${t}</th></tr>`;
   const message = (t) => `<tr><td colspan="${span}" class="${cell} text-center text-sm text-zinc-500">${t}</td></tr>`;
-  let pos = 0;
-  const rows = ranked.map((x, i) => { const v = total(x); if (v === null) return row(x, null); if (!i || v.toFixed(6) !== total(ranked[i - 1])?.toFixed(6)) pos = i + 1; return row(x, pos); }).join("");
+  const rows = shownRanked.map((x) => row(x, posOf.get(x) ?? null)).join("");
   if (!data.players.length) return `<p class="py-16 text-center text-sm text-zinc-500">Todavía no hay players. Pega abajo el link de su perfil de start.gg.</p>`;
   const chip = ([k, l]) => `<label class="relative flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-sm ${hidden.has(k) ? "border-zinc-800 text-zinc-500" : "border-ember/50 bg-ember/5 text-zinc-100"}">
     <span class="relative block h-4 w-7 shrink-0">
@@ -213,16 +238,19 @@ function tableArea() {
       <span class="block h-full w-full rounded-full bg-zinc-700 transition-colors peer-checked:bg-ember"></span>
       <span class="absolute left-0.5 top-0.5 size-3 rounded-full bg-white transition-transform peer-checked:translate-x-3"></span>
     </span>${l}</label>`;
-  const th = (t, cls = "text-left", title = "") => `<th class="${cell} ${cls}" ${title ? `title="${esc(title)}"` : ""}>${t}</th>`;
+  const th = (t, cls = "text-left", title = "", key = "") => {
+    const on = key && key === sortKey, arrow = on ? (sortDir === "asc" ? " ▲" : " ▼") : "";
+    return `<th class="${cell} ${cls} ${key ? "cursor-pointer select-none hover:text-white" : ""}" ${title ? `title="${esc(title)}"` : ""} ${key ? `data-sort="${key}" aria-sort="${on ? (sortDir === "asc" ? "ascending" : "descending") : "none"}" tabindex="0"` : ""}>${t}${arrow}</th>`;
+  };
   return `<div class="mt-4 flex flex-wrap items-center gap-2" role="group" aria-label="Columnas de la tabla"><span class="text-xs text-zinc-500">Columnas</span>${COLS.map(chip).join("")}</div>
     <div class="mt-4 overflow-x-auto rounded-md border border-zinc-700">
       <table id="ranking" class="w-full min-w-[640px] border-collapse text-sm">
         <thead class="bg-zinc-800 text-xs text-zinc-300"><tr>
-          ${th("#", "w-10 text-center")}${th("Player")}${visible.map(([, l]) => th(l)).join("")}${th("Torneos", "text-right", "Torneos que cuentan en el periodo")}${th("Sets", "text-right", "Sets que entran al rating en el periodo")}${th("Puntos estándar", "text-right text-ember", "Rating por sets estilo Schustats. El #1 del roster vale 100")}${th("Total", "text-right", "Puntos estándar con los modificadores activos. Ordena la tabla")}
+          ${th("#", "w-10 text-center", "Posición oficial, por Total")}${th("Player", "text-left", "", "player")}${visible.map(([k, l]) => th(l, "text-left", "", k)).join("")}${th("Torneos", "text-right", "Torneos que cuentan en el periodo", "torneos")}${th("Sets", "text-right", "Sets que entran al rating en el periodo", "sets")}${th("Puntos estándar", "text-right text-ember", "Rating por sets estilo Schustats. El #1 del roster vale 100", "standard")}${th("Total", "text-right", "Puntos estándar con los modificadores activos. Define la posición #", "total")}
         </tr></thead>
         <tbody id="ranked">${rows || message(`Nadie tiene ${min} ${min === 1 ? "torneo" : "torneos"} que cuenten con estos filtros. Amplía el periodo o baja el mínimo.`)}</tbody>
         ${rest.length ? `<tbody id="unranked">${section("Sin suficientes torneos en este periodo")}${rest.map((x) => row(x, null)).join("")}</tbody>` : ""}
-        <tbody id="contenders">${section("Contendientes")}${contenders.length ? contenders.map((x) => row(x, null)).join("") : message("Agrega aquí abajo a alguien de fuera del roster para compararlo con el equipo.")}</tbody>
+        <tbody id="contenders">${section("Contendientes")}${shownContenders.length ? shownContenders.map((x) => row(x, null)).join("") : message("Agrega aquí abajo a alguien de fuera del roster para compararlo con el equipo.")}</tbody>
       </table>
     </div>
     ${setsFailed ? `<p class="mt-2 text-sm text-rose-400">No se pudieron leer los sets, por eso no hay Puntos estándar. Recarga la página.</p>` : ""}
@@ -484,7 +512,16 @@ document.addEventListener("input", (e) => {
   const q = e.target.value.trim().toLowerCase();
   document.querySelectorAll("[data-character]").forEach((r) => r.classList.toggle("hidden", !r.dataset.character.toLowerCase().includes(q)));
 });
+// Clic en un encabezado: ordena por esa columna; otro clic invierte. Texto A→Z primero, números de mayor a menor primero.
+function sortTable(k) {
+  if (sortKey === k) sortDir = sortDir === "asc" ? "desc" : "asc";
+  else { sortKey = k; sortDir = ["player", "main"].includes(k) ? "asc" : "desc"; }
+  refreshTable();
+}
+document.addEventListener("keydown", (e) => { const sh = e.target.closest?.("th[data-sort]"); if (sh && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); sortTable(sh.dataset.sort); } });
 document.addEventListener("click", async (e) => {
+  const sh = e.target.closest("th[data-sort]");
+  if (sh) { sortTable(sh.dataset.sort); return; }
   const tr = e.target.closest("tr[data-href]");
   if (tr && !e.target.closest("a")) location.hash = tr.dataset.href;
   const t = e.target.closest("button");

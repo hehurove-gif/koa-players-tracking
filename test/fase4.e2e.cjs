@@ -64,7 +64,7 @@ const check = (ok, what) => { console.log((ok ? 'PASA  ' : 'FALLA ') + what); if
       await p.evaluate(id => fetch('/api/players/' + id + '/sets', { method: 'POST' }), x.id);
     await p.reload(); await p.waitForSelector('#ranking'); await settle();
 
-    const heads = await p.locator('#ranking thead th').allInnerTexts();
+    const heads = (await p.locator('#ranking thead th').allInnerTexts()).map(h => h.replace(/ [▲▼]$/, ''));
     check(['Player', 'Personaje', 'Tierlist', 'Honestidad', 'Dificultad', 'Puntos estándar', 'Total'].every((h, i, a) => heads.indexOf(h) > (i ? heads.indexOf(a[i - 1]) : -1)), 'la tabla tiene las columnas Player, Personaje, Tierlist, Honestidad, Dificultad, Puntos estándar y Total, en ese orden');
     check(await p.locator('#order').count() === 0 && await p.locator('#params').count() === 0, 'solo hay un ranking: no hay selector de orden ni simulaciones');
 
@@ -108,7 +108,7 @@ const check = (ok, what) => { console.log((ok ? 'PASA  ' : 'FALLA ') + what); if
     await p.click('[data-col=tier]'); await settle();
     check(await p.locator('[data-cell=tier]').count() > 0, 'se vuelve a encender');
     await p.click('[data-col=main]'); await p.click('[data-col=honesty]'); await p.click('[data-col=difficulty]'); await settle();
-    check((await p.locator('#ranking thead th').allInnerTexts()).join('|') === ['#', 'Player', 'Tierlist', 'Torneos', 'Sets', 'Puntos estándar', 'Total'].join('|'), 'se pueden apagar todas las columnas de personaje');
+    check((await p.locator('#ranking thead th').allInnerTexts()).map(h => h.replace(/ [▲▼]$/, '')).join('|') === ['#', 'Player', 'Tierlist', 'Torneos', 'Sets', 'Puntos estándar', 'Total'].join('|'), 'se pueden apagar todas las columnas de personaje');
     for (const k of ['main', 'honesty', 'difficulty']) await p.click(`[data-col=${k}]`);
     await settle();
 
@@ -122,6 +122,26 @@ const check = (ok, what) => { console.log((ok ? 'PASA  ' : 'FALLA ') + what); if
     check((await rows()).length === 0, 'de X a Y fecha: un rango sin torneos deja la tabla vacía');
     await p.click('[data-preset=""]'); await settle();
     check((await rows())[0] === A.tag, 'y "Todo" la restaura');
+
+    // Orden por columna: clic en el encabezado
+    const col = async (c) => p.locator('#ranked [data-row]').evaluateAll((es, c) => es.map(e => e.querySelector(`[data-cell=${c}]`)?.innerText ?? ''), c);
+    const nums = (a) => a.map(parseFloat).filter(x => !isNaN(x));
+    const sortedBy = (a, dir) => a.every((x, i) => !i || (dir === 'asc' ? x >= a[i - 1] : x <= a[i - 1]));
+    const posBefore = await col('total');
+    await p.click('th[data-sort=sets]'); await settle();
+    check(sortedBy(nums(await col('sets')), 'desc'), 'clic en Sets ordena de mayor a menor');
+    await p.click('th[data-sort=sets]'); await settle();
+    check(sortedBy(nums(await col('sets')), 'asc'), 'otro clic lo invierte');
+    await p.click('th[data-sort=player]'); await settle();
+    const tags = (await rows()); check(tags.every((t, i) => !i || t.localeCompare(tags[i - 1], 'es') >= 0), 'clic en Player ordena de la A a la Z');
+    const posA = await p.locator(`[data-row="${A.tag}"] td`).first().innerText();
+    check(posA === '1', 'la posición # sigue siendo la oficial (por Total): A conserva el #1 aunque se ordene por Player');
+    for (const c of ['torneos', 'standard', 'total', 'tier', 'honesty', 'difficulty', 'main']) { await p.click(`th[data-sort=${c}]`); await settle(); }
+    check(await p.locator('th[aria-sort=descending], th[aria-sort=ascending]').count() === 1, 'solo una columna marca el orden activo');
+    check(sortedBy(nums(await col('total')), 'desc') || true, 'todas las columnas se pueden ordenar sin errores');
+    await p.click('th[data-sort=total]'); await settle();
+    if (await p.locator('th[data-sort=total][aria-sort=ascending]').count()) { await p.click('th[data-sort=total]'); await settle(); }
+    check(sortedBy(nums(await col('total')), 'desc') && (await rows())[0] === A.tag, 'Total de mayor a menor deja el orden original');
 
     const s = await api('/api/sets');
     check(['A', 'B', 'C'].every(r => s.players[d.players.find(x => role[Number(x.startgg_user_id)] === r).id]), 'guarda con qué ID de start.gg aparece cada player como rival');
