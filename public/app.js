@@ -13,78 +13,59 @@ const icon = (name, size) => Object.hasOwn(ICONS, name ?? "")
 let data = null;
 let minEntrants = 0;
 let minTournaments = 3;
-let from = "", to = "", order = "points", koaOnly = false;
+let from = "", to = "", koaOnly = false;
 let filling = false;
-// Fase 4: simulación del ranking. `results` es null mientras se usan las reglas guardadas.
-const PARAMS = [["position", "Posición"], ["seed", "Seed / SPR"], ["tier", "Tierlist"], ["difficulty", "Dificultad"], ["honesty", "Honestidad"]];
-const sim = { off: new Set(), weight: null, results: null, req: 0 };
-const simActive = () => sim.off.size > 0 || sim.weight !== null;
-async function runSim() {
-  const req = ++sim.req;
-  if (!simActive()) { sim.results = null; return render(); }
-  const q = new URLSearchParams();
-  if (sim.off.size) q.set("off", [...sim.off].join(","));
-  if (sim.weight !== null) q.set("weight", String(sim.weight / 100));
+// Ranking estándar: rating por sets estilo Schustats. Los sets se piden aparte y el rating se calcula aquí,
+// así cambia al instante con las fechas y filtros sin pedirle nada al servidor.
+const MIN_SETS = 5;
+const COLS = [["main", "Personaje"], ["tier", "Tierlist"], ["honesty", "Honestidad"], ["difficulty", "Dificultad"]];
+const hidden = new Set((() => { try { return JSON.parse(localStorage.getItem("koa-hidden-cols") ?? "[]"); } catch { return []; } })());
+const saveHidden = () => { try { localStorage.setItem("koa-hidden-cols", JSON.stringify([...hidden])); } catch { /* sin almacenamiento */ } };
+let setsData = null, setsFailed = false, rateFn = null, ratingMemo = { key: "", value: null };
+const onHome = () => !location.hash || location.hash === "#/";
+async function loadAllSets() {
   try {
-    const r = await api("/data?" + q);
-    if (req !== sim.req) return;
-    sim.results = r.results;
-  } catch (e) {
-    if (req !== sim.req) return;
-    sim.off.clear(); sim.weight = null; sim.results = null;
-    toast(e.message);
-  }
-  render();
+    const [r, mod] = await Promise.all([api("/sets"), import("./rating.js")]);
+    rateFn = mod.rate;
+    const changed = !setsData || setsData.sets.length !== r.sets.length || JSON.stringify(setsData.players) !== JSON.stringify(r.players);
+    setsData = r; setsFailed = false;
+    if (changed && onHome() && data) refreshTable();
+  } catch { setsFailed = true; if (onHome() && data) refreshTable(); }
 }
-const PARAM_INFO = {
-  position: "Qué tan lejos llegó en el bracket. Ganar vale 10, salir a la primera ronda vale 0.",
-  seed: "Si rindió más o menos de lo que esperaba su seed (el SPR). Es la base del mérito.",
-  tier: "Ajusta el mérito según qué tan fuerte es su personaje en la tierlist (UltRank).",
-  difficulty: "Ajusta el mérito según qué tan difícil es jugar su personaje.",
-  honesty: "Ajusta el mérito según qué tan \"robón\" es su personaje.",
-};
-function paramsPanel() {
-  const off = (k) => sim.off.has(k);
-  const locked = (k) => (k === "position" && off("seed")) || (k === "seed" && off("position")) || (["tier", "difficulty", "honesty"].includes(k) && off("seed"));
-  const w = sim.weight ?? Math.round((data.rules.weights?.position ?? 0.7) * 100);
-  const noWeight = off("position") || off("seed");
-  const toggle = ([k, l]) => `<label class="relative flex items-start gap-3 rounded-md border p-3 ${locked(k) ? "border-zinc-800 opacity-40" : off(k) ? "cursor-pointer border-zinc-800" : "cursor-pointer border-ember/50 bg-ember/5"}">
-      <span class="relative mt-0.5 block h-5 w-9 shrink-0">
-        <input type="checkbox" role="switch" class="peer absolute inset-0 z-10 m-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed" data-param="${k}" ${off(k) ? "" : "checked"} ${locked(k) ? "disabled" : ""}>
-        <span class="block h-full w-full rounded-full bg-zinc-700 transition-colors peer-checked:bg-ember"></span>
-        <span class="absolute left-0.5 top-0.5 size-4 rounded-full bg-white transition-transform peer-checked:translate-x-4"></span>
-      </span>
-      <span class="min-w-0"><span class="flex items-center gap-2 text-sm font-medium ${off(k) ? "text-zinc-500" : "text-zinc-100"}">${l}<span class="text-[10px] font-normal uppercase tracking-wide ${locked(k) ? "text-zinc-600" : off(k) ? "text-rose-400" : "text-emerald-400"}">${locked(k) ? "sin efecto" : off(k) ? "apagado" : "activo"}</span></span>
-      <span class="mt-0.5 block text-xs text-zinc-500">${PARAM_INFO[k]}</span></span></label>`;
-  return `<details id="params" class="mt-4 rounded-md border ${simActive() ? "border-ember/60" : "border-zinc-800"} p-3" ${simActive() || paramsOpen ? "open" : ""}>
-    <summary class="cursor-pointer text-sm text-zinc-300">Parámetros del ranking${simActive() ? ' <span class="text-ember">· simulación</span>' : ' <span class="text-xs text-zinc-500">· enciende o apaga lo que cuenta</span>'}</summary>
-    <p class="mt-3 text-xs text-zinc-500">Apaga un parámetro para ver cómo cambiaría el ranking sin él. Junto al lugar aparece ▲ o ▼ con lo que sube o baja contra el ranking oficial. Es solo una vista: no guarda nada ni cambia las Reglas.</p>
-    <div class="mt-3 grid gap-2 sm:grid-cols-2">${PARAMS.map(toggle).join("")}</div>
-    <div class="mt-4 rounded-md border border-zinc-800 p-3 sm:max-w-md ${noWeight ? "opacity-40" : ""}">
-      <p class="text-xs text-zinc-500">Peso en los puntos</p>
-      <div class="mt-1 flex items-baseline justify-between text-sm"><span>Posición <b id="sim-weight-label" class="text-ember">${noWeight ? (off("seed") ? 100 : 0) : w}%</b></span><span>Mérito <b id="sim-merit-label" class="text-ember">${100 - (noWeight ? (off("seed") ? 100 : 0) : w)}%</b></span></div>
-      <input id="sim-weight" type="range" min="0" max="100" step="5" value="${w}" class="mt-2 w-full accent-[#feba17]" ${noWeight ? "disabled" : ""} aria-label="Peso de la posición en los puntos">
-      <p class="mt-1 text-xs text-zinc-500">${noWeight ? "Con " + (off("seed") ? "Seed / SPR" : "Posición") + " apagado el peso queda fijo." : "Oficial: " + Math.round((data.rules.weights?.position ?? 0.7) * 100) + "% posición."}</p>
-    </div>
-    ${simActive() ? `<button type="button" class="btn2 mt-3" id="sim-reset">Volver al ranking oficial</button>` : ""}
-  </details>`;
+function ratings() {
+  if (!setsData || !rateFn) return null;
+  const key = [from, to, minEntrants, koaOnly, data.results.length, setsData.sets.length].join("|");
+  if (ratingMemo.key === key) return ratingMemo.value;
+  const byResult = new Map(data.results.map((r) => [r.player_id + "|" + r.event_id, r]));
+  const dbBySg = new Map();
+  for (const [id, sg] of Object.entries(setsData.players)) if (sg && !dbBySg.has(sg)) dbBySg.set(sg, Number(id));
+  const list = [];
+  for (const [, pid, opp, won, ev] of setsData.sets) {
+    const r = byResult.get(pid + "|" + ev);
+    if (!r || !inRange(r) || (r.entrants ?? 0) < minEntrants || (koaOnly && !r.koa)) continue;
+    const other = dbBySg.get(opp);
+    list.push({ a: "p" + pid, b: other ? "p" + other : "o" + opp, aWon: !!won, t: r.start_at });
+  }
+  const end = to ? Date.parse(to + "T23:59:59-06:00") / 1000 : Infinity;
+  const value = rateFn(list, Math.min(Date.now() / 1000, end));
+  ratingMemo = { key, value };
+  return value;
 }
 const METRICS = [
-  ["points", "Puntos", "0 a 10", "El puntaje final del ranking. Es el promedio por torneo de la posición (qué tan lejos llegó) y el mérito (qué tanto superó su seed), con el peso de las Reglas: 70% posición y 30% mérito."],
-  ["merit", "Mérito", "se suma o resta", "El SPR ajustado por el personaje. Si el SPR es positivo se multiplica por la dificultad del personaje (tierlist, dificultad, honestidad); si es negativo se divide. Los personajes fáciles o muy fuertes pesan menos."],
-  ["spr", "SPR", "rondas", "Seed Performance Rating: rondas de diferencia entre lo que se esperaba por su seed y donde quedó. +3 es terminar 3 rondas arriba de su seed; 0 es cumplir; -2 es quedar 2 rondas abajo. Es el dato crudo, sin personaje."],
+  ["Puntos por torneo", "0 a 10", "El promedio por torneo de la posición (qué tan lejos llegó) y el mérito (qué tanto superó su seed), con el peso de las Reglas: 70% posición y 30% mérito."],
+  ["Mérito", "se suma o resta", "El SPR ajustado por el personaje. Si el SPR es positivo se multiplica por el multiplicador del personaje (tierlist, dificultad, honestidad); si es negativo se divide."],
+  ["SPR", "rondas", "Seed Performance Rating: rondas de diferencia entre lo que se esperaba por su seed y donde quedó. +3 es terminar 3 rondas arriba de su seed; 0 es cumplir; -2 es quedar 2 rondas abajo. Es el dato crudo, sin personaje."],
 ];
 function glossary() {
   return `<details id="glossary" class="mt-4 rounded-md border border-zinc-800 p-3" ${glossaryOpen ? "open" : ""}>
     <summary class="cursor-pointer text-sm text-zinc-300">¿Qué significan Puntos, Mérito y SPR?</summary>
-    <div class="mt-3 grid gap-2 sm:grid-cols-3">${METRICS.map(([k, name, unit, text]) => `<div class="rounded-md border p-3 ${order === k ? "border-ember/60" : "border-zinc-800"}">
-      <p class="flex items-baseline justify-between gap-2 text-sm font-medium">${name}<span class="text-[10px] font-normal uppercase tracking-wide ${order === k ? "text-ember" : "text-zinc-500"}">${order === k ? "ordenando por esto" : unit}</span></p>
+    <div class="mt-3 grid gap-2 sm:grid-cols-3">${METRICS.map(([name, unit, text]) => `<div class="rounded-md border border-zinc-800 p-3">
+      <p class="flex items-baseline justify-between gap-2 text-sm font-medium">${name}<span class="text-[10px] font-normal uppercase tracking-wide text-zinc-500">${unit}</span></p>
       <p class="mt-1 text-xs leading-relaxed text-zinc-400">${text}</p></div>`).join("")}</div>
   </details>`;
 }
-let glossaryOpen = false;
-let paramsOpen = false;
-document.addEventListener("toggle", (e) => { if (e.target.id === "params") paramsOpen = e.target.open; if (e.target.id === "glossary") glossaryOpen = e.target.open; }, true);
+let glossaryOpen = false, howOpen = false;
+document.addEventListener("toggle", (e) => { if (e.target.id === "glossary") glossaryOpen = e.target.open; if (e.target.id === "how") howOpen = e.target.open; }, true);
 const isPending = (p) => p.startgg_user_id.startsWith("pending:");
 
 // Baja el historial de los players del roster que todavía no lo tienen, uno por uno.
@@ -132,7 +113,7 @@ async function load() {
   $("#login").classList.add("hidden");
   $("#app").classList.remove("hidden");
   render();
-  if (simActive()) runSim();
+  loadAllSets();
   fillPending();
 }
 async function act(fn, ok) {
@@ -165,66 +146,99 @@ const sizeFilter = () => `<label class="flex items-center gap-2 text-sm text-zin
   <input id="min" type="number" min="0" class="w-20" value="${minEntrants}"></label>
   <label class="flex items-center gap-2 text-sm text-zinc-400"><input id="koa-only" type="checkbox" ${koaOnly ? "checked" : ""}> Solo torneos KOA</label>`;
 
-function home() {
-  const statsOf = (results) => data.players.map((p) => {
-    const rs = results.filter((r) => r.player_id === p.id && counts(r));
-    return { p, n: rs.length, koa: rs.filter((r) => r.koa).length, spr: avg(rs.map((r) => r.spr)), merit: avg(rs.map((r) => r.merit)), points: avg(rs.map((r) => r.points)) };
+function tableArea() {
+  const rt = ratings();
+  const stats = data.players.map((p) => {
+    const rs = data.results.filter((r) => r.player_id === p.id && counts(r));
+    const g = rt?.get("p" + p.id);
+    return { p, n: rs.length, koa: rs.filter((r) => r.koa).length, sets: g?.sets ?? 0, strength: g && g.sets >= MIN_SETS ? g.strength : null };
   });
-  const stats = statsOf(sim.results ?? data.results);
   const min = Math.max(1, minTournaments);
-  const byOrder = (a, b) => b[order] - a[order] || b.n - a.n || a.p.tag.localeCompare(b.p.tag, "es");
-  const positions = (list) => {
-    let at = 0;
-    return new Map(list.map((x, i) => { if (!i || x[order].toFixed(6) !== list[i - 1][order].toFixed(6)) at = i + 1; return [x.p.id, at]; }));
-  };
+  const byStrength = (a, b) => (b.strength ?? -1) - (a.strength ?? -1) || b.n - a.n || a.p.tag.localeCompare(b.p.tag, "es");
   const roster = stats.filter((x) => !x.p.contender);
-  const ranked = roster.filter((x) => x.n >= min).sort(byOrder);
+  const ranked = roster.filter((x) => x.n >= min).sort(byStrength);
   const rest = roster.filter((x) => x.n < min);
-  const contenders = stats.filter((x) => x.p.contender).sort((a, b) => (b.n > 0) - (a.n > 0) || (b.n ? byOrder(a, b) : 0));
-  const cols = "grid grid-cols-[1.5rem_1fr_2rem_3rem] items-center gap-2 sm:grid-cols-[2rem_1fr_4rem_4rem_4rem_4rem] sm:gap-4";
+  const contenders = stats.filter((x) => x.p.contender).sort((a, b) => (b.n > 0) - (a.n > 0) || (b.n ? byStrength(a, b) : 0));
+  // El #1 del roster vale 100 y los demás son proporcionales a su fuerza.
+  const leader = ranked[0]?.strength ?? null;
+  const std = (x) => x.strength === null || leader === null ? null : (100 * x.strength) / leader;
+  const rated = ranked.filter((x) => x.strength !== null);
   const sub = (x) => {
-    const parts = [x.p.main || "Sin main"];
+    const parts = [];
     if (isPending(x.p)) parts.push("historial pendiente");
+    else if (x.strength === null && rt) parts.push(`${x.sets} de ${MIN_SETS} sets para el rating`);
     if (x.p.contender) {
       parts.push(`${x.koa} KOA`);
-      if (x.n >= min && ranked.length) parts.push(`le va mejor que ${ranked.filter((r) => x[order] > r[order]).length} de ${ranked.length} del roster`);
+      if (x.n >= min && x.strength !== null && rated.length) parts.push(`le va mejor que ${rated.filter((r) => x.strength > r.strength).length} de ${rated.length} del roster`);
     }
     return parts.join(" · ");
   };
-  const official = sim.results && positions(statsOf(data.results).filter((x) => !x.p.contender && x.n >= min).sort(byOrder));
-  const moved = (x, pos) => {
-    if (!official || !pos) return "";
-    const d = official.get(x.p.id) - pos;
-    return `<span data-delta="${d}" class="block font-sans text-[10px] ${d > 0 ? "text-emerald-400" : d < 0 ? "text-rose-400" : "text-zinc-600"}">${d > 0 ? "▲" + d : d < 0 ? "▼" + -d : "="}</span>`;
+  const visible = COLS.filter(([k]) => !hidden.has(k));
+  const span = 2 + visible.length + 4;
+  const cell = "border border-zinc-800 px-3 py-2";
+  const dash = `<span class="text-zinc-600">—</span>`;
+  const pending = rt === null && !setsFailed;
+  const colCell = (k, x) => {
+    if (k === "main") return `<td class="${cell}" data-cell="main"><span class="flex items-center gap-2">${icon(x.p.main, "size-6")}${x.p.main ? esc(x.p.main) : dash}</span></td>`;
+    const c = data.rules.characters[x.p.main];
+    return `<td class="${cell}" data-cell="${k}">${c ? esc(k === "tier" ? c.tier : LABEL[c[k]] ?? c[k]) : dash}</td>`;
   };
-  const row = (x, pos) => `<a href="#/player/${x.p.id}" data-row="${esc(x.p.tag)}" class="${cols} border-b border-zinc-800 py-3 hover:bg-zinc-900">
-      <span class="font-display text-xl tabular-nums ${pos && pos <= 3 ? "text-ember" : "text-zinc-500"}">${pos ?? ""}${moved(x, pos)}</span>
-      <span class="flex min-w-0 items-center gap-2 sm:gap-3">${icon(x.p.main, "size-8 sm:size-10")}<span class="min-w-0"><span class="block truncate font-medium">${esc(x.p.tag)}</span><span class="block text-xs text-zinc-500">${esc(sub(x))}</span></span></span>
-      <span class="text-right text-sm text-zinc-400">${x.n}</span>
-      <span class="hidden text-right tabular-nums sm:block ${tone(x.spr)}">${fmt(x.spr)}</span>
-      <span class="hidden text-right tabular-nums sm:block ${tone(x.merit)}">${fmt(x.merit)}</span>
-      <span class="text-right font-semibold tabular-nums">${pts(x.points)}</span></a>`;
-  const pos = positions(ranked);
-  const rows = ranked.map((x) => row(x, pos.get(x.p.id))).join("");
-  if (!data.players.length) return addForm() + `<p class="py-16 text-center text-sm text-zinc-500">Todavía no hay players. Pega arriba el link de su perfil de start.gg.</p>`;
-  const opt = (v, l) => `<option value="${v}" ${order === v ? "selected" : ""}>${l}</option>`;
+  const row = (x, pos) => {
+    const v = std(x), shown = pending ? "…" : v === null ? dash : v.toFixed(1), note = sub(x);
+    return `<tr data-row="${esc(x.p.tag)}" data-href="#/player/${x.p.id}" class="cursor-pointer hover:bg-zinc-900">
+      <td class="${cell} text-center font-display text-lg tabular-nums ${pos && pos <= 3 ? "text-ember" : "text-zinc-500"}">${pos ?? ""}</td>
+      <td class="${cell}"><a href="#/player/${x.p.id}" class="font-medium hover:underline">${esc(x.p.tag)}</a>${note ? `<span class="block text-xs text-zinc-500">${esc(note)}</span>` : ""}</td>
+      ${visible.map(([k]) => colCell(k, x)).join("")}
+      <td class="${cell} text-right tabular-nums" data-cell="torneos">${x.n}</td>
+      <td class="${cell} text-right tabular-nums" data-cell="sets">${pending ? "…" : x.sets}</td>
+      <td class="${cell} text-right font-semibold tabular-nums" data-cell="standard">${shown}</td>
+      <td class="${cell} text-right font-semibold tabular-nums" data-cell="total">${shown}</td></tr>`;
+  };
+  const section = (t) => `<tr><th colspan="${span}" class="border border-zinc-800 bg-zinc-900 px-3 py-2 text-left text-xs font-medium text-zinc-400">${t}</th></tr>`;
+  const message = (t) => `<tr><td colspan="${span}" class="${cell} text-center text-sm text-zinc-500">${t}</td></tr>`;
+  let pos = 0;
+  const rows = ranked.map((x, i) => { const v = std(x); if (v === null) return row(x, null); if (!i || v.toFixed(6) !== std(ranked[i - 1])?.toFixed(6)) pos = i + 1; return row(x, pos); }).join("");
+  if (!data.players.length) return `<p class="py-16 text-center text-sm text-zinc-500">Todavía no hay players. Pega abajo el link de su perfil de start.gg.</p>`;
+  const chip = ([k, l]) => `<label class="relative flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-sm ${hidden.has(k) ? "border-zinc-800 text-zinc-500" : "border-ember/50 bg-ember/5 text-zinc-100"}">
+    <span class="relative block h-4 w-7 shrink-0">
+      <input type="checkbox" role="switch" class="peer absolute inset-0 z-10 m-0 h-full w-full cursor-pointer opacity-0" data-col="${k}" ${hidden.has(k) ? "" : "checked"}>
+      <span class="block h-full w-full rounded-full bg-zinc-700 transition-colors peer-checked:bg-ember"></span>
+      <span class="absolute left-0.5 top-0.5 size-3 rounded-full bg-white transition-transform peer-checked:translate-x-3"></span>
+    </span>${l}</label>`;
+  const th = (t, cls = "text-left", title = "") => `<th class="${cell} ${cls}" ${title ? `title="${esc(title)}"` : ""}>${t}</th>`;
+  return `<div class="mt-4 flex flex-wrap items-center gap-2" role="group" aria-label="Columnas de la tabla"><span class="text-xs text-zinc-500">Columnas</span>${COLS.map(chip).join("")}</div>
+    <div class="mt-4 overflow-x-auto rounded-md border border-zinc-700">
+      <table id="ranking" class="w-full min-w-[640px] border-collapse text-sm">
+        <thead class="bg-zinc-800 text-xs text-zinc-300"><tr>
+          ${th("#", "w-10 text-center")}${th("Player")}${visible.map(([, l]) => th(l)).join("")}${th("Torneos", "text-right", "Torneos que cuentan en el periodo")}${th("Sets", "text-right", "Sets que entran al rating en el periodo")}${th("Puntos estándar", "text-right text-ember", "Rating por sets estilo Schustats. El #1 del roster vale 100")}${th("Total", "text-right", "Por ahora igual a Puntos estándar")}
+        </tr></thead>
+        <tbody id="ranked">${rows || message(`Nadie tiene ${min} ${min === 1 ? "torneo" : "torneos"} que cuenten con estos filtros. Amplía el periodo o baja el mínimo.`)}</tbody>
+        ${rest.length ? `<tbody id="unranked">${section("Sin suficientes torneos en este periodo")}${rest.map((x) => row(x, null)).join("")}</tbody>` : ""}
+        <tbody id="contenders">${section("Contendientes")}${contenders.length ? contenders.map((x) => row(x, null)).join("") : message("Agrega aquí abajo a alguien de fuera del roster para compararlo con el equipo.")}</tbody>
+      </table>
+    </div>
+    ${setsFailed ? `<p class="mt-2 text-sm text-rose-400">No se pudieron leer los sets, por eso no hay Puntos estándar. Recarga la página.</p>` : ""}
+    <details id="how" class="mt-4 rounded-md border border-zinc-800 p-3" ${howOpen ? "open" : ""}>
+      <summary class="cursor-pointer text-sm text-zinc-300">¿Cómo se calcula Puntos estándar?</summary>
+      <div class="mt-3 max-w-prose space-y-2 text-xs leading-relaxed text-zinc-400">
+        <p>Es un rating por sets, parecido al de Schustats (modelo Bradley-Terry): cada set ganado o perdido cuenta según qué tan fuerte es el rival. Ganarle a alguien fuerte suma más que ganarle a alguien débil, y cuenta el récord directo contra cada quien.</p>
+        <p>Los sets recientes pesan más (a un año pesan la mitad) y enfrentar a la misma persona más de 5 veces en el periodo pesa menos. Se necesitan al menos ${MIN_SETS} sets en el periodo. El #1 del roster vale 100 y los demás son proporcionales a su fuerza.</p>
+        <p>Es una aproximación al método público de Schustats, no una copia exacta. Total es igual a Puntos estándar por ahora: Tierlist, Honestidad y Dificultad solo se muestran y todavía no se suman.</p>
+      </div>
+    </details>`;
+}
+function home() {
   return `<h1 class="mb-4 text-3xl font-semibold">Ranking de rendimiento</h1>
     ${period()}
     <div class="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
-      <label class="flex items-center gap-2 text-sm text-zinc-400">Ordenar por<select id="order">${opt("points", "Puntos (posición + mérito)")}${opt("merit", "Mérito (SPR con personaje)")}${opt("spr", "SPR (solo seed vs. lugar)")}</select></label>
-      <label class="flex items-center gap-2 text-sm text-zinc-400">Mínimo de torneos<input id="min-t" type="number" min="1" class="w-16" value="${min}"></label>
+      <label class="flex items-center gap-2 text-sm text-zinc-400">Mínimo de torneos<input id="min-t" type="number" min="1" class="w-16" value="${Math.max(1, minTournaments)}"></label>
       ${sizeFilter()}
     </div>
-    ${glossary()}
-    ${paramsPanel()}
-    <div class="${cols} mt-6 border-b border-zinc-700 pb-2 text-xs text-zinc-500">
-      <span>#</span><span>Player</span><span class="text-right"><span class="sm:hidden">T</span><span class="hidden sm:inline">Torneos</span></span><span class="hidden text-right sm:block" title="SPR: rondas arriba o abajo de su seed">SPR</span><span class="hidden text-right sm:block" title="Mérito: SPR ajustado por personaje">Mérito</span><span class="text-right" title="Puntos: promedio de posición y mérito, de 0 a 10">Puntos</span></div>
-    <div id="ranked">${rows || `<p class="py-8 text-center text-sm text-zinc-500">Nadie tiene ${min} ${min === 1 ? "torneo" : "torneos"} que cuenten con estos filtros. Amplía el periodo o baja el mínimo.</p>`}</div>
-    ${rest.length ? `<h2 class="mt-10 text-sm text-zinc-500">Sin suficientes torneos en este periodo</h2><div id="unranked">${rest.map((x) => row(x, null)).join("")}</div>` : ""}
-    <h2 class="mt-12 text-xl font-semibold">Contendientes</h2>
-    ${contenders.length ? `<div id="contenders" class="mt-2">${contenders.map((x) => row(x, null)).join("")}</div>` : `<p class="mt-2 text-sm text-zinc-500">Agrega aquí abajo a alguien de fuera del roster para compararlo con el equipo.</p>`}
+    <div id="table-area">${tableArea()}</div>
     <div class="mt-12">${addForm()}</div>`;
 }
+// Solo se redibuja la tabla, para no borrar lo que se esté escribiendo en el resto de la página.
+const refreshTable = () => { const el = $("#table-area"); if (el) el.innerHTML = tableArea(); else render(); };
 const addForm = () => `<form id="add" class="flex flex-col gap-2 sm:flex-row">
       <input id="url" class="flex-1" placeholder="https://www.start.gg/user/..." required>
       <select id="add-as" aria-label="Agregar como"><option value="">Al roster</option><option value="1">Como contendiente</option></select>
@@ -253,12 +267,13 @@ function player(id) {
     </div>
     ${rosterControls(p)}
     <div class="mt-6">${period()}</div>
-    <p class="mt-6 text-xs text-zinc-500">Puntos promedio <span id="points" class="ml-2 font-display text-4xl text-ember tabular-nums">${pts(pt)}</span></p>
+    <p class="mt-6 text-xs text-zinc-500">Puntos por torneo (promedio) <span id="points" class="ml-2 font-display text-4xl text-ember tabular-nums">${pts(pt)}</span></p>
     <dl class="mt-6 grid grid-cols-3 gap-4 border-y border-zinc-800 py-4">
       <div><dt class="text-xs text-zinc-500">Torneos que cuentan</dt><dd class="text-2xl tabular-nums">${rs.length}</dd></div>
       <div><dt class="text-xs text-zinc-500">SPR promedio</dt><dd class="text-2xl tabular-nums ${tone(s)}">${fmt(s)}</dd></div>
       <div><dt class="text-xs text-zinc-500">Mérito promedio</dt><dd class="text-2xl tabular-nums ${tone(m)}">${fmt(m)}</dd></div>
     </dl>
+    ${glossary()}
     <form id="edit" data-id="${id}" class="mt-6 grid gap-3 sm:grid-cols-[1fr_1.5fr_auto] sm:items-end">
       <label class="grid gap-1 text-xs text-zinc-500">Main<select name="main">${charOptions(p.main, "Sin main")}</select></label>
       <label class="grid gap-1 text-xs text-zinc-500">Link de SuperMajor (opcional)<input name="supermajor_url" value="${esc(p.supermajor_url)}" placeholder="https://supermajor.gg/..."></label>
@@ -414,7 +429,7 @@ function render() {
   $("#view").innerHTML = h === "#/reglas" ? rules() : m ? player(Number(m[1])) : home();
   if (m) hydratePlayer(Number(m[1]));
 }
-addEventListener("hashchange", () => data && render());
+addEventListener("hashchange", () => { if (!data) return; render(); if (onHome()) loadAllSets(); });
 
 document.addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -444,12 +459,10 @@ document.addEventListener("change", (e) => {
   const t = e.target;
   if (t.id === "from") { from = t.value; render(); }
   if (t.id === "to") { to = t.value; render(); }
-  if (t.id === "order") { order = ["points", "merit", "spr"].includes(t.value) ? t.value : "points"; render(); }
+  if (t.dataset?.col) { t.checked ? hidden.delete(t.dataset.col) : hidden.add(t.dataset.col); saveHidden(); refreshTable(); }
   if (t.id === "koa-only") { koaOnly = t.checked; render(); }
   if (t.id === "min-t") { minTournaments = Math.max(1, Math.floor(Number(t.value)) || 1); render(); }
   if (t.id === "min") { minEntrants = Math.max(0, Number(t.value) || 0); render(); }
-  if (t.dataset?.param) { t.checked ? sim.off.delete(t.dataset.param) : sim.off.add(t.dataset.param); runSim(); }
-  if (t.id === "sim-weight") { sim.weight = Number(t.value); runSim(); }
   const row = t.closest?.("[data-event]");
   if (row && (t.matches("[data-char]") || t.matches("[data-excluded]"))) {
     const id = location.hash.match(/\d+/)[0];
@@ -458,12 +471,13 @@ document.addEventListener("change", (e) => {
 });
 document.addEventListener("input", (e) => {
   if (e.target.id === "rival-search") { rivalQuery = e.target.value; paintRivals(Number($("#rivals").dataset.id)); }
-  if (e.target.id === "sim-weight") { $("#sim-weight-label").textContent = e.target.value + "%"; $("#sim-merit-label").textContent = 100 - e.target.value + "%"; }
   if (e.target.id !== "search") return;
   const q = e.target.value.trim().toLowerCase();
   document.querySelectorAll("[data-character]").forEach((r) => r.classList.toggle("hidden", !r.dataset.character.toLowerCase().includes(q)));
 });
 document.addEventListener("click", async (e) => {
+  const tr = e.target.closest("tr[data-href]");
+  if (tr && !e.target.closest("a")) location.hash = tr.dataset.href;
   const t = e.target.closest("button");
   if (!t) return;
   if (t.dataset.demote && confirm("Sale del ranking del roster y queda como contendiente. No se borra nada. ¿Seguimos?")) {
@@ -474,7 +488,6 @@ document.addEventListener("click", async (e) => {
     const msg = out ? `Entra al roster y ${sel.selectedOptions[0].textContent} pasa a contendientes. ¿Seguimos?` : "Entra al roster sin sacar a nadie. ¿Seguimos?";
     if (confirm(msg)) await act(() => api(`/players/${t.dataset.promote}/roster`, "POST", { contender: false, out }), "Cambio hecho");
   }
-  if (t.id === "sim-reset") { sim.off.clear(); sim.weight = null; runSim(); }
   if (t.dataset.retry) { setsCache.delete(Number(t.dataset.retry)); loadSets(Number(t.dataset.retry)); }
   if (t.dataset.preset !== undefined) { from = t.dataset.preset ? monthsAgo(+t.dataset.preset) : ""; to = ""; render(); }
   if (t.id === "logout") { await api("/logout", "POST"); data = null; showLogin(); }

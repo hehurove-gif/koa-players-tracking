@@ -52,16 +52,14 @@ const check = (ok, what) => { console.log((ok ? 'PASA  ' : 'FALLA ') + what); if
     await set('#min-t', '1');
     check(await p.locator('#ranked [data-row]').count() === roster.length, 'con mínimo de 1 entran todos');
     let dd = await p.evaluate(() => fetch('/api/data').then(r => r.json()));
-    const avgOf = (tag) => { const id = dd.players.find(x => x.tag === tag).id; const rs = dd.results.filter(r => r.player_id === id && r.spr !== null); return rs.reduce((s, r) => s + r.merit, 0) / rs.length; };
-    await p.selectOption('#order', 'merit');
-    let order = await p.locator('#ranked [data-row]').evaluateAll(es => es.map(e => e.dataset.row));
-    check(order.every((tag, i) => !i || avgOf(order[i-1]) >= avgOf(tag) - 1e-9), 'el ranking va de mayor a menor mérito');
+    const countIn = async (f, t) => { const tag = await p.locator('#ranked [data-row]').first().getAttribute('data-row'); const id = dd.players.find(x => x.tag === tag).id; return String(dd.results.filter(r => r.player_id === id && r.spr !== null && r.date >= f && r.date <= t).length); };
+    check(await p.locator('#ranked [data-row] [data-cell=standard]').first().innerText() === '—', 'sin sets el rating sale como "—", no inventa números');
     await set('#from', '2026-11-25'); await set('#to', '2026-12-02');
-    let cells = await p.locator('#ranked [data-row]').first().locator(':scope > span').allInnerTexts();
-    check(cells[2] === '1' && cells[3] === '+3.0', 'de X a Y fecha solo cuentan los torneos de ese rango');
+    let cells = await p.locator('#ranked [data-row] [data-cell=torneos]').first().innerText();
+    check(cells === '1' && cells === await countIn('2026-11-25', '2026-12-02'), 'de X a Y fecha solo cuentan los torneos de ese rango');
     await set('#from', '2026-11-10'); await set('#to', '2026-11-20');
-    cells = await p.locator('#ranked [data-row]').first().locator(':scope > span').allInnerTexts();
-    check(cells[2] === '1' && cells[3] === '-4.0', 'otro rango da otro rendimiento');
+    cells = await p.locator('#ranked [data-row] [data-cell=torneos]').first().innerText();
+    check(cells === '1' && cells === await countIn('2026-11-10', '2026-11-20'), 'otro rango cuenta otros torneos');
     await set('#from', '2020-01-01'); await set('#to', '2020-02-01');
     check(await p.locator('#ranked [data-row]').count() === 0, 'un rango sin torneos deja el ranking vacío');
     await p.locator('#unranked [data-row]').first().click();
@@ -69,13 +67,12 @@ const check = (ok, what) => { console.log((ok ? 'PASA  ' : 'FALLA ') + what); if
     await p.click('[data-preset=""]');
     check(await p.locator('#from').inputValue() === '' && await has('Torneo A (simulado)'), '"Todo" quita el filtro');
     await p.goto(U + '/#/');
-    await p.selectOption('#order', 'spr');
-    check(await p.locator('#ranked [data-row]').count() === roster.length, 'se puede ordenar por SPR');
+    check(await p.locator('#ranked [data-row]').count() === roster.length, 'al volver a la portada siguen todos en el ranking');
     await p.setViewportSize({ width: 390, height: 844 });
     check(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'el ranking cabe en celular');
     if (process.env.SHOTS) {
       await p.setViewportSize({ width: 1100, height: 900 });
-      await p.selectOption('#order', 'merit'); await p.waitForTimeout(5000);
+      await p.waitForTimeout(5000);
       await p.screenshot({ path: process.env.SHOTS + '/ranking.png' });
     }
     await p.setViewportSize({ width: 1100, height: 800 });

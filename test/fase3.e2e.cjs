@@ -8,11 +8,16 @@ const ev = (id, startAt, seed, placement, name) => ({ id, name: 'Ultimate Single
 const normales = [ev(201, 1796000000, 40, 25, 'SMASH X KOA (simulado)'), ev(202, 1795000000, 40, 25, 'INTER KOA (simulado)'), ev(203, 1794000000, 40, 25, 'Copa ajena x KOA (simulado)')];
 const crack = [ev(201, 1796000000, 1, 1, 'SMASH X KOA (simulado)'), ev(202, 1795000000, 1, 1, 'INTER KOA (simulado)'), ev(203, 1794000000, 1, 1, 'Copa ajena x KOA (simulado)')];
 const conn = (ids) => ({ pageInfo: { totalPages: 1 }, nodes: ids.map(id => ({ events: [{ id }] })) });
+// Ajuste por el ranking de sets (Fase 4): cada player juega 6 sets contra el mismo rival; el Retador los gana todos, los demás 3 de 6.
+const setsFor = (uid) => Array.from({ length: 6 }, (_, i) => { const won = String(uid) === '555' ? true : i < 3;
+  return { id: Number(uid) * 10 + i, winnerId: won ? 10 : 20, completedAt: 1796000100, displayScore: '3-1', event: { id: 201 + (i % 3) },
+    slots: [{ entrant: { id: 10, participants: [{ gamerTag: 'yo', player: { id: 100000 + Number(uid) } }] } }, { entrant: { id: 20, participants: [{ gamerTag: 'Rival', player: { id: 7777 } }] } }] }; });
 const mock = http.createServer((req, res) => { let b = ''; req.on('data', c => b += c).on('end', () => {
   const q = JSON.parse(b), v = q.variables;
   let data;
   if (q.query.includes('KoaEventos')) data = { tournaments: conn([201]), calendario: { tournaments: conn([202]) } };
-  else if (q.query.includes('query S')) data = { user: { player: { id: 1, sets: { pageInfo: { totalPages: 1 }, nodes: [] } } } };
+  else if (q.query.includes('query PlayerId')) data = { user: { player: { id: 100000 + Number(v.id) } } };
+  else if (q.query.includes('query S')) data = { user: { player: { id: 100000 + Number(v.id), sets: { pageInfo: { totalPages: 1 }, nodes: setsFor(v.id) } } } };
   else if (q.query.includes('query U')) data = { user: { id: v.slug === 'user/1a2b3c4d' ? 555 : parseInt(v.slug.slice(5), 16), player: { gamerTag: 'Retador' } } };
   else data = { user: { events: { pageInfo: { totalPages: 1 }, nodes: String(v.id) === '555' ? crack : normales } } };
   res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ data }));
@@ -47,8 +52,9 @@ const check = (ok, what) => { console.log((ok ? 'PASA  ' : 'FALLA ') + what); if
     check(koa(201) === 1, 'es KOA un torneo creado por la cuenta de KOA');
     check(koa(202) === 1, 'es KOA un torneo del calendario de la cuenta (INTER KOA)');
     check(koa(203) === 0, 'no es KOA solo por traer "KOA" en el nombre');
+    for (const x of d.players) await p.evaluate(id => fetch('/api/players/' + id + '/sets', { method: 'POST' }), x.id);
     await p.reload(); await settle();
-    check(await p.locator('#order').inputValue() === 'points', 'el ranking se ordena por puntos por defecto');
+    check((await p.locator('#ranking thead th').allInnerTexts()).includes('Puntos estándar'), 'el ranking es el estándar por sets (Puntos estándar)');
     check((await rows('ranked')).length === roster.length, 'el roster sale en el ranking');
     await p.selectOption('#add-as', '1');
     await p.fill('#url', 'https://www.start.gg/user/1a2b3c4d'); await p.click('#add button');
@@ -68,7 +74,7 @@ const check = (ok, what) => { console.log((ok ? 'PASA  ' : 'FALLA ') + what); if
     check(txt.includes('2 KOA'), 'dice cuántos torneos KOA lleva');
     if (process.env.SHOTS) { await p.waitForTimeout(5000); await p.screenshot({ path: process.env.SHOTS + '/fase3.png' }); }
     await p.check('#koa-only');
-    check((await p.locator('#contenders [data-row] > span').nth(2).innerText()) === '2', '"Solo torneos KOA" deja fuera los demás');
+    check((await p.locator('#contenders [data-row] [data-cell=torneos]').innerText()) === '2', '"Solo torneos KOA" deja fuera los demás');
     await p.uncheck('#koa-only');
     const out = d.players.find(x => x.tag === 'Gokuhan');
     await p.goto(U + '/#/player/' + c.id); await settle();

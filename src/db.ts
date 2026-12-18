@@ -7,8 +7,9 @@ export async function ensureSchema(db: D1Database) {
   await createSchema(db);
   // Columna agregada después: las bases que ya existían se actualizan aquí.
   const { results } = await db.prepare(`SELECT name FROM pragma_table_info('players')`).all<{ name: string }>();
-  if (!results.some((c) => c.name === "contender")) {
-    await db.prepare(`ALTER TABLE players ADD COLUMN contender INTEGER NOT NULL DEFAULT 0`).run()
+  for (const [name, type] of [["contender", "INTEGER NOT NULL DEFAULT 0"], ["sg_player_id", "TEXT"]]) {
+    if (results.some((c) => c.name === name)) continue;
+    await db.prepare(`ALTER TABLE players ADD COLUMN ${name} ${type}`).run()
       .catch((e: Error) => { if (!/duplicate column/i.test(e.message)) throw e; });
   }
 }
@@ -74,10 +75,11 @@ const SET_PAGES = 10;
 export async function syncSets(db: D1Database, token: string, playerId: number, userId: string, f: Fetcher) {
   const state = await db.prepare(`SELECT next_page FROM sets_sync WHERE player_id = ?`).bind(playerId).first<{ next_page: number | null }>();
   const complete = state !== null && state.next_page === null;
-  const { sets, nextPage } = await fetchSets(token, userId, state?.next_page ?? 1, complete ? 2 : SET_PAGES, f);
+  const { sets, nextPage, playerId: sgPlayerId } = await fetchSets(token, userId, state?.next_page ?? 1, complete ? 2 : SET_PAGES, f);
   const next = complete ? null : nextPage;
   const stmt = db.prepare(`INSERT OR REPLACE INTO sets VALUES (?1,?2,?3,?4,?5,?6,?7)`);
   await db.batch([
+    ...(sgPlayerId ? [db.prepare(`UPDATE players SET sg_player_id = ?1 WHERE id = ?2`).bind(sgPlayerId, playerId)] : []),
     ...sets.map((s) => stmt.bind(playerId, s.setId, s.eventId, s.opponentId, s.opponentTag, s.won ? 1 : 0, s.score)),
     db.prepare(`INSERT INTO sets_sync VALUES (?1, ?2, unixepoch())
       ON CONFLICT (player_id) DO UPDATE SET next_page = ?2, synced_at = unixepoch()`).bind(playerId, next),

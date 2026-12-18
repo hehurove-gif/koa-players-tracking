@@ -1,8 +1,8 @@
 import { Hono, type Context } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { ensureSchema, getRulesets, saveResults, syncKoaEvents, syncSets } from "./db";
-import { merit, mexicoDate, multiplier, PARAMS, points, rulesFor, spr, withParams, type Param, type Rules } from "./scoring";
-import { fetchResults, findUser, parseUserSlug, type Fetcher } from "./startgg";
+import { merit, mexicoDate, multiplier, points, rulesFor, spr, type Rules } from "./scoring";
+import { fetchPlayerId, fetchResults, findUser, parseUserSlug, type Fetcher } from "./startgg";
 
 type Env = { DB: D1Database; ASSETS: Fetcher_; BASE_PATH?: string; STARTGG_OWNER_ID?: string; STAFF_PASSWORD?: string; STARTGG_TOKEN?: string; STARTGG_URL?: string };
 type Fetcher_ = { fetch: (request: Request) => Promise<Response> };
@@ -62,7 +62,7 @@ app.use("/api/*", async (c, next) => {
   await next();
 });
 
-type PlayerRow = { id: number; startgg_user_id: string; slug: string; tag: string; supermajor_url: string | null; main: string | null; last_synced_at: number; contender: number };
+type PlayerRow = { id: number; startgg_user_id: string; slug: string; tag: string; supermajor_url: string | null; main: string | null; last_synced_at: number; contender: number; sg_player_id: string | null };
 async function refreshKoa(env: Env) {
   if (!env.STARTGG_TOKEN || !env.STARTGG_OWNER_ID) return;
   // Si start.gg falla, el resto de la app sigue; se reintenta en la siguiente visita o corrida.
@@ -74,17 +74,11 @@ type ResultRow = { koa: number; player_id: number; event_id: string; tournament:
 
 app.get("/api/data", async (c) => {
   const db = c.env.DB;
-  // ?off=tier,honesty&weight=0.5 simula el ranking con otros parámetros; no guarda nada.
-  const off = new Set((c.req.query("off") ?? "").split(",").filter(Boolean));
-  if (![...off].every((k) => (PARAMS as readonly string[]).includes(k)) || (off.has("position") && off.has("seed"))) return fail(c, 400, "Parámetros inválidos");
-  const w = c.req.query("weight"), weight = w === undefined ? undefined : Number(w);
-  if (weight !== undefined && !(w !== "" && weight >= 0 && weight <= 1)) return fail(c, 400, "Parámetros inválidos");
   await refreshKoa(c.env);
   const [players, results, rulesets] = await Promise.all([
     db.prepare(`SELECT * FROM players ORDER BY tag COLLATE NOCASE`).all<PlayerRow>(),
     db.prepare(`SELECT *, EXISTS (SELECT 1 FROM koa_events k WHERE k.event_id = results.event_id) AS koa FROM results ORDER BY start_at DESC`).all<ResultRow>(),
-    getRulesets(db).then((sets) => off.size || weight !== undefined
-      ? sets.map((s) => ({ ...s, data: withParams(s.data, off as Set<Param>, weight) })) : sets),
+    getRulesets(db),
   ]);
   const mains = new Map(players.results.map((p) => [p.id, p.main]));
   return c.json({
@@ -102,6 +96,33 @@ app.get("/api/data", async (c) => {
     }),
     rules: rulesFor(rulesets, mexicoDate(Date.now() / 1000)),
   });
+});
+
+// Todos los sets de los players (una sola vez cada uno aunque los dos estén en el tracker), para el rating por sets.
+// `players` dice con qué ID de start.gg aparece cada player como rival en los sets de los demás.
+app.get("/api/sets", async (c) => {
+  const db = c.env.DB, token = c.env.STARTGG_TOKEN;
+  const players = (await db.prepare(`SELECT id, startgg_user_id, sg_player_id FROM players`).all<Pick<PlayerRow, "id" | "startgg_user_id" | "sg_player_id">>()).results;
+  if (token) {
+    for (const p of players) {
+      if (p.sg_player_id || p.startgg_user_id.startsWith("pending:")) continue;
+      const id = await fetchPlayerId(token, p.startgg_user_id, fetcher(c.env)).catch(() => null);
+      if (!id) continue;
+      p.sg_player_id = id;
+      await db.prepare(`UPDATE players SET sg_player_id = ? WHERE id = ?`).bind(id, p.id).run();
+    }
+  }
+  const rows = await db.prepare(`SELECT s.set_id, s.player_id, s.opponent_id, s.won, s.event_id
+    FROM sets s JOIN results r ON r.player_id = s.player_id AND r.event_id = s.event_id`)
+    .all<{ set_id: string; player_id: number; opponent_id: string; won: number; event_id: string }>();
+  const seen = new Set<string>();
+  const sets: [string, number, string, number, string][] = [];
+  for (const r of rows.results) {
+    if (seen.has(r.set_id)) continue;
+    seen.add(r.set_id);
+    sets.push([r.set_id, r.player_id, r.opponent_id, r.won, r.event_id]);
+  }
+  return c.json({ players: Object.fromEntries(players.map((p) => [p.id, p.sg_player_id])), sets });
 });
 
 app.post("/api/players", async (c) => {

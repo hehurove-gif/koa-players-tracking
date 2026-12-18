@@ -89,6 +89,14 @@ export async function fetchResults(token: string, userId: string, maxPages: numb
   return out;
 }
 
+/** ID de jugador (distinto al de usuario) con el que start.gg identifica a los rivales en los sets. */
+export async function fetchPlayerId(token: string, userId: string, f: Fetcher): Promise<string | null> {
+  const data = await gql<{ user: { player: { id: number } | null } | null }>(
+    token, `query PlayerId($id: ID!) { user(id: $id) { player { id } } }`, { id: userId }, f);
+  const id = data.user?.player?.id;
+  return id == null ? null : String(id);
+}
+
 export type FetchedSet = {
   setId: string; eventId: string; opponentId: string; opponentTag: string; won: boolean; score: string;
 };
@@ -105,6 +113,7 @@ type SetsData = {
 /** Sets 1v1 terminados del player, desde startPage y por un máximo de maxPages. nextPage es null cuando ya no hay más. */
 export async function fetchSets(token: string, userId: string, startPage: number, maxPages: number, f: Fetcher) {
   const sets: FetchedSet[] = [];
+  let playerId: string | null = null;
   for (let page = startPage; page < startPage + maxPages; page++) {
     const data = await gql<SetsData>(
       token,
@@ -141,9 +150,10 @@ export async function fetchSets(token: string, userId: string, startPage: number
         opponentTag: rival.gamerTag ?? "Sin tag", won: n.winnerId === me.id, score: n.displayScore ?? "",
       });
     }
-    if (page >= player.sets.pageInfo.totalPages) return { sets, nextPage: null };
+    playerId = String(player.id);
+    if (page >= player.sets.pageInfo.totalPages) return { sets, nextPage: null, playerId };
   }
-  return { sets, nextPage: startPage + maxPages };
+  return { sets, nextPage: startPage + maxPages, playerId };
 }
 
 type TournamentPage = { pageInfo: { totalPages: number }; nodes: ({ events: ({ id: number } | null)[] | null } | null)[] | null } | null;

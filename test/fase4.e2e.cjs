@@ -1,21 +1,38 @@
-// Plan de pruebas de Fase 4: parámetros activables del ranking. start.gg simulado, base temporal.
+// Plan de pruebas de Fase 4: ranking estándar por sets (estilo Schustats) en una tabla tipo Excel con columnas activables.
+// start.gg simulado, base temporal.
 const http = require('http'), cp = require('child_process'), fs = require('fs'), os = require('os'), path = require('path');
 const { chromium } = require('playwright');
 const repo = path.resolve(__dirname, '..');
 const roster = require(repo + '/src/roster.json');
+const uid = (r) => parseInt(r.slug.slice(5), 16);
+const [A, B, C] = roster;               // A le gana a todos; B tiene mejores puestos pero pierde sus sets; C queda en medio
+const role = { [uid(A)]: 'A', [uid(B)]: 'B', [uid(C)]: 'C' };
 const ev = (id, seed, placement) => ({ id, name: 'Ultimate Singles', slug: 'tournament/' + id, startAt: 1796000000 - id, numEntrants: 64,
   tournament: { name: 'Torneo ' + id + ' (simulado)' }, userEntrant: { initialSeedNum: seed, isDisqualified: false, standing: { placement, isFinal: true } } });
-const tres = (base, seed, placement) => [0, 1, 2].map(i => ev(base + i, seed, placement));
-// El primero del roster gana siendo seed 1; el segundo queda 5° siendo seed 33; el resto sale temprano cumpliendo su seed.
-const byId = { [parseInt(roster[0].slug.slice(5), 16)]: tres(300, 1, 1), [parseInt(roster[1].slug.slice(5), 16)]: tres(400, 33, 5) };
+const eventsFor = (id) => { const r = role[id];
+  const place = r === 'B' ? 1 : r === 'A' ? 5 : r === 'C' ? 3 : 49;   // B es el de mejores puestos
+  const base = r ? 300 : 500, seed = r ? 1 : 49;
+  return [0, 1, 2].map(i => ev(base + i, seed, place)); };
+// Un set visto desde `me`: me = entrant 10, rival = entrant 20.
+const set = (id, event, mePlayer, rivalPlayer, rivalTag, won) => ({ id, winnerId: won ? 10 : 20, completedAt: 1796000100, displayScore: '3-1', event: { id: event },
+  slots: [{ entrant: { id: 10, participants: [{ gamerTag: 'yo', player: { id: mePlayer } }] } }, { entrant: { id: 20, participants: [{ gamerTag: rivalTag, player: { id: rivalPlayer } }] } }] });
+const PID = (id) => 100000 + Number(id);
+const EXT = 7001;
+const setsFor = (id) => { const r = role[id], me = PID(id), out = [];
+  const ext = (n, wins) => { for (let i = 0; i < n; i++) out.push(set(r + 'ext' + i, 300 + (i % 3), me, EXT, 'Externo', i < wins)); };
+  if (r === 'A') { for (let i = 0; i < 6; i++) out.push(set(900 + i, 300 + (i % 3), me, PID(uid(B)), B.tag, true)); ext(4, 3); }
+  if (r === 'B') { for (let i = 0; i < 6; i++) out.push(set(900 + i, 300 + (i % 3), me, PID(uid(A)), A.tag, false)); ext(4, 1); }
+  if (r === 'C') ext(6, 3);
+  return out.map((s, i) => typeof s.id === 'string' ? { ...s, id: 5000 + i + Number(id) % 1000 } : s); };
 const mock = http.createServer((req, res) => { let b = ''; req.on('data', c => b += c).on('end', () => {
   const q = JSON.parse(b), v = q.variables;
-  const empty = { pageInfo: { totalPages: 1 }, nodes: [] };
+  const page = (nodes) => ({ pageInfo: { totalPages: 1 }, nodes });
   let data;
-  if (q.query.includes('KoaEventos')) data = { tournaments: empty, calendario: { tournaments: empty } };
-  else if (q.query.includes('query S')) data = { user: { player: { id: 1, sets: empty } } };
-  else if (q.query.includes('query U')) data = { user: { id: parseInt(v.slug.slice(5), 16), player: { gamerTag: 'x' } } };
-  else data = { user: { events: { pageInfo: { totalPages: 1 }, nodes: byId[v.id] || tres(500, 49, 49) } } };
+  if (q.query.includes('KoaEventos')) data = { tournaments: page([]), calendario: { tournaments: page([]) } };
+  else if (q.query.includes('query PlayerId')) data = { user: { player: { id: PID(v.id) } } };
+  else if (q.query.includes('query S')) data = { user: { player: { id: PID(v.id), sets: page(setsFor(v.id)) } } };
+  else if (q.query.includes('query U')) data = { user: { id: uid(roster.find(r => r.slug === v.slug) || A), player: { gamerTag: 'x' } } };
+  else data = { user: { events: page(eventsFor(Number(v.id))) } };
   res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ data }));
 }); }).listen(9914);
 const state = fs.mkdtempSync(path.join(os.tmpdir(), 'koa-'));
@@ -28,73 +45,79 @@ const check = (ok, what) => { console.log((ok ? 'PASA  ' : 'FALLA ') + what); if
   let br;
   try {
     for (let i = 0; i < 40; i++) { try { await fetch(U); break; } catch { await new Promise(r => setTimeout(r, 1000)); } }
-    check((await fetch(U + '/api/data?off=seed')).status === 401, 'la simulación pide sesión');
+    check((await fetch(U + '/api/sets')).status === 401, 'los sets del ranking piden sesión');
     br = await chromium.launch();
     const p = await br.newPage({ viewport: { width: 1100, height: 1300 } });
-    const api = (q = '') => p.evaluate(q => fetch('/api/data' + q).then(async r => ({ status: r.status, ...(await r.json()) })), q);
-    const rows = () => p.locator('#ranked [data-row]').evaluateAll(es => es.map(e => e.dataset.row));
-    const settle = () => p.waitForTimeout(1500);
-    const toggle = async (k) => { await p.click(`[data-param=${k}]`); await settle(); };
+    const api = (u) => p.evaluate(u => fetch(u).then(r => r.json()), u);
+    const rows = (box = 'ranked') => p.locator(`#${box} [data-row]`).evaluateAll(es => es.map(e => e.dataset.row));
+    const cellOf = (tag, c) => p.locator(`[data-row="${tag}"] [data-cell="${c}"]`).first().innerText();
+    const settle = () => p.waitForTimeout(1200);
     await p.goto(U);
     await p.fill('#password', 'prueba123'); await p.click('#login-form button');
     let d;
     for (let i = 0; i < 90; i++) {
-      d = await api();
+      d = await api('/api/data');
       if (d.players?.length && d.players.every(x => !x.startgg_user_id.startsWith('pending:'))) break;
       await p.waitForTimeout(1000);
     }
-    await p.reload(); await settle();
-    const [A, B] = [roster[0].tag, roster[1].tag];
-    const official = await rows();
-    check(official[0] === A && official[1] === B, 'ranking oficial: primero el que gana, luego el que rompe su seed');
-    check(await p.locator('[data-delta]').count() === 0, 'sin simulación no se muestran cambios de lugar');
-    await p.click('#params summary');
-    check(await p.locator('#glossary').count() === 1, 'hay una explicación de Puntos, Mérito y SPR');
-    await p.click('#glossary summary');
-    check((await p.locator('#glossary').innerText()).includes('Seed Performance Rating'), 'la explicación define el SPR');
-    check(await p.locator('[data-param]:checked').count() === 5, 'los 5 parámetros empiezan activados');
+    for (const x of d.players.filter(x => role[Number(x.startgg_user_id)])) // baja los sets de A, B y C, como lo hace el cron
+      await p.evaluate(id => fetch('/api/players/' + id + '/sets', { method: 'POST' }), x.id);
+    await p.reload(); await p.waitForSelector('#ranking'); await settle();
 
-    await toggle('position');
-    check((await rows())[0] === B, 'sin posición sube a #1 el que más supera su seed');
-    check(await p.locator(`#ranked [data-row="${B}"] [data-delta]`).getAttribute('data-delta') === '1', 'se indica que subió 1 lugar');
-    check(await p.locator(`#ranked [data-row="${A}"] [data-delta]`).innerText().then(t => t.startsWith('▼')), 'y que el otro bajó');
-    check(await p.locator('[data-param=seed]').isDisabled(), 'no se pueden apagar posición y seed a la vez');
-    await toggle('position');
-    check((await rows()).join() === official.join(), 'al reactivar posición regresa el orden oficial');
+    const heads = await p.locator('#ranking thead th').allInnerTexts();
+    check(['Player', 'Personaje', 'Tierlist', 'Honestidad', 'Dificultad', 'Puntos estándar', 'Total'].every((h, i, a) => heads.indexOf(h) > (i ? heads.indexOf(a[i - 1]) : -1)), 'la tabla tiene las columnas Player, Personaje, Tierlist, Honestidad, Dificultad, Puntos estándar y Total, en ese orden');
+    check(await p.locator('#order').count() === 0 && await p.locator('#params').count() === 0, 'solo hay un ranking: no hay selector de orden ni simulaciones');
 
-    await toggle('seed');
-    let s = await api('?off=seed');
-    const win = s.results.find(r => r.event_id === '300');
-    check(win.points === 10, 'sin seed los puntos son solo posición');
-    check(await p.locator('[data-param=tier]').isDisabled(), 'sin seed, los multiplicadores de personaje se bloquean');
-    await toggle('seed');
+    const order = await rows();
+    check(order.slice(0, 3).join() === [A.tag, C.tag, B.tag].join(), 'el orden sale de los sets: le gana a todos, luego el del medio, luego el que pierde sus sets');
+    const pts = (tag) => { const id = d.players.find(x => x.tag === tag).id; const rs = d.results.filter(r => r.player_id === id && r.points !== null); return rs.reduce((s, r) => s + r.points, 0) / rs.length; };
+    check(pts(B.tag) > pts(A.tag), 'aunque B tenga mejores puestos (más puntos por torneo), el ranking no se mueve por eso');
+    check(await cellOf(A.tag, 'standard') === '100.0', 'el #1 del roster vale 100 en Puntos estándar');
+    const sB = parseFloat(await cellOf(B.tag, 'standard'));
+    check(sB > 0 && sB < 100, 'los demás son proporcionales a su fuerza');
+    check(await cellOf(order[3], 'standard') === '—', 'quien no tiene sets suficientes sale con "—" y después de quien sí');
+    check(await p.locator('[data-row]').evaluateAll(es => es.every(e => e.querySelector('[data-cell=total]').innerText === e.querySelector('[data-cell=standard]').innerText)), 'por ahora Total es igual a Puntos estándar');
+    check(await cellOf(A.tag, 'sets') === '10' && await cellOf(B.tag, 'sets') === '10', 'cuenta los sets una sola vez aunque los dos estén en el tracker');
 
-    const mult = async (off) => (await api('?off=' + off)).results.find(r => r.event_id === '300').multiplier;
-    const full = d.results.find(r => r.event_id === '300').multiplier;
-    const parts = [await mult('difficulty,honesty'), await mult('tier,honesty'), await mult('tier,difficulty')];
-    check(Math.abs(parts[0] * parts[1] * parts[2] - full) < 1e-9, 'tierlist, dificultad y honestidad se apagan por separado');
-    check(await mult('tier,difficulty,honesty') === 1, 'con los tres apagados el multiplicador es 1');
+    const ch = d.rules.characters[A.main];
+    check(await cellOf(A.tag, 'main') === A.main && await cellOf(A.tag, 'tier') === ch.tier, 'muestra el personaje y su tierlist');
+    check((await cellOf(A.tag, 'honesty')) !== '—' && (await cellOf(A.tag, 'difficulty')) !== '—', 'y su honestidad y dificultad');
 
-    await toggle('honesty');
-    const box = (await p.locator('#params').innerText()).toLowerCase();
-    check(box.includes('apagado') && box.includes('activo'), 'cada parámetro dice si está activo o apagado');
-    await toggle('honesty');
-    await p.locator('#sim-weight').fill('0'); await settle();
-    check((await rows())[0] === B, 'el control de peso reordena el ranking');
-    check((await p.locator('#params summary').innerText()).includes('simulación'), 'se avisa que es una simulación');
-    if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/fase4.png' });
-    await p.click('#sim-reset'); await settle();
-    check((await rows()).join() === official.join() && await p.locator('[data-delta]').count() === 0, '"Volver al ranking oficial" lo deja como estaba');
+    await p.click('[data-col=tier]'); await settle();
+    check(await p.locator('[data-cell=tier]').count() === 0 && !(await p.locator('#ranking thead th').allInnerTexts()).includes('Tierlist'), 'se puede apagar la columna Tierlist');
+    check(await p.locator('[data-cell=honesty]').count() > 0, 'y las demás siguen');
+    await p.reload(); await p.waitForSelector('#ranking'); await settle();
+    check(await p.locator('[data-cell=tier]').count() === 0, 'se acuerda de lo apagado al recargar');
+    await p.click('[data-col=tier]'); await settle();
+    check(await p.locator('[data-cell=tier]').count() > 0, 'se vuelve a encender');
+    await p.click('[data-col=main]'); await p.click('[data-col=honesty]'); await p.click('[data-col=difficulty]'); await settle();
+    check((await p.locator('#ranking thead th').allInnerTexts()).join('|') === ['#', 'Player', 'Tierlist', 'Torneos', 'Sets', 'Puntos estándar', 'Total'].join('|'), 'se pueden apagar todas las columnas de personaje');
+    for (const k of ['main', 'honesty', 'difficulty']) await p.click(`[data-col=${k}]`);
+    await settle();
 
-    const after = await api();
-    check(JSON.stringify(after.rules) === JSON.stringify(d.rules) && JSON.stringify(after.results) === JSON.stringify(d.results), 'simular no guardó nada');
-    check((await api('?off=nada')).status === 400, 'rechaza un parámetro que no existe');
-    check((await api('?off=seed,position')).status === 400, 'el API rechaza apagar posición y seed');
-    check((await api('?weight=7')).status === 400, 'rechaza un peso fuera de rango');
+    await p.fill('#min', '65'); await p.locator('#min').dispatchEvent('change'); await settle();
+    check(await cellOf(A.tag, 'standard') === '—', 'el mínimo de entrants también filtra los sets del rating');
+    await p.fill('#min', '0'); await p.locator('#min').dispatchEvent('change'); await settle();
+    await p.check('#koa-only'); await settle();
+    check(await cellOf(A.tag, 'standard') === '—', '"Solo torneos KOA" también filtra los sets');
+    await p.uncheck('#koa-only'); await settle();
+    await p.fill('#from', '2030-01-01'); await p.locator('#from').dispatchEvent('change'); await settle();
+    check((await rows()).length === 0, 'de X a Y fecha: un rango sin torneos deja la tabla vacía');
+    await p.click('[data-preset=""]'); await settle();
+    check((await rows())[0] === A.tag, 'y "Todo" la restaura');
 
-    await p.setViewportSize({ width: 390, height: 844 });
-    await toggle('tier');
-    check(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'en celular no hay scroll horizontal con el panel abierto');
+    const s = await api('/api/sets');
+    check(['A', 'B', 'C'].every(r => s.players[d.players.find(x => role[Number(x.startgg_user_id)] === r).id]), 'guarda con qué ID de start.gg aparece cada player como rival');
+    check(new Set(s.sets.map(x => x[0])).size === s.sets.length, 'el API no repite sets');
+
+    await p.click(`[data-row="${A.tag}"]`);
+    await p.waitForSelector('#glossary');
+    check(await p.locator('#glossary').count() === 1, 'al abrir un player se explican Puntos por torneo, Mérito y SPR');
+    await p.goto(U + '/#/'); await p.waitForSelector('#ranking');
+    if (process.env.SHOTS) { await settle(); await p.screenshot({ path: process.env.SHOTS + '/fase4.png' }); }
+
+    await p.setViewportSize({ width: 390, height: 844 }); await settle();
+    check(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'en celular la página no se desborda (la tabla se desliza sola)');
   } catch (e) { console.log('ERROR', e.message); failures++; }
   console.log('fallas:', failures);
   process.exitCode = failures ? 1 : 0;
