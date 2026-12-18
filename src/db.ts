@@ -9,7 +9,7 @@ export async function ensureSchema(db: D1Database) {
   const { results } = await db.prepare(`SELECT name FROM pragma_table_info('players')`).all<{ name: string }>();
   // Sets: si fue online y si hubo DQ. Los sets ya guardados se vuelven a bajar una vez para llenar esos datos.
   const cols = (await db.prepare(`SELECT name FROM pragma_table_info('sets')`).all<{ name: string }>()).results;
-  for (const [name, type] of [["online", "INTEGER"], ["dq", "INTEGER"], ["my_score", "REAL"], ["opp_score", "REAL"]]) {
+  for (const [name, type] of [["online", "INTEGER"], ["dq", "INTEGER"], ["my_score", "REAL"], ["opp_score", "REAL"], ["info", "TEXT"]]) {
     if (cols.some((c) => c.name === name)) continue;
     await db.prepare(`ALTER TABLE sets ADD COLUMN ${name} ${type}`).run()
       .catch((e: Error) => { if (!/duplicate column/i.test(e.message)) throw e; });
@@ -98,10 +98,10 @@ export async function syncSets(db: D1Database, token: string, playerId: number, 
   const { nextPage, playerId: sgPlayerId } = fetched;
   const sets = [...rivals, ...fetched.sets];
   const next = complete ? null : nextPage;
-  const stmt = db.prepare(`INSERT OR REPLACE INTO sets (player_id, set_id, event_id, opponent_id, opponent_tag, won, score, online, dq, my_score, opp_score) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)`);
+  const stmt = db.prepare(`INSERT OR REPLACE INTO sets (player_id, set_id, event_id, opponent_id, opponent_tag, won, score, online, dq, my_score, opp_score, info) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)`);
   await db.batch([
     ...(sgPlayerId ? [db.prepare(`UPDATE players SET sg_player_id = ?1 WHERE id = ?2`).bind(sgPlayerId, playerId)] : []),
-    ...sets.map((s) => stmt.bind(playerId, s.setId, s.eventId, s.opponentId, s.opponentTag, s.won ? 1 : 0, s.score, s.online ? 1 : 0, s.dq ? 1 : 0, s.myScore, s.oppScore)),
+    ...sets.map((s) => stmt.bind(playerId, s.setId, s.eventId, s.opponentId, s.opponentTag, s.won ? 1 : 0, s.score, s.online ? 1 : 0, s.dq ? 1 : 0, s.myScore, s.oppScore, JSON.stringify(s.info))),
     db.prepare(`INSERT INTO sets_sync VALUES (?1, ?2, unixepoch())
       ON CONFLICT (player_id) DO UPDATE SET next_page = ?2, synced_at = unixepoch()`).bind(playerId, next),
   ]);

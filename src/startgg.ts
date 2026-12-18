@@ -100,10 +100,13 @@ export async function fetchPlayerId(token: string, userId: string, f: Fetcher): 
 export type FetchedSet = {
   setId: string; eventId: string; opponentId: string; opponentTag: string; won: boolean; score: string;
   online: boolean; dq: boolean; myScore: number | null; oppScore: number | null;
+  // Datos crudos para entender qué distingue a un set con DQ de uno normal (start.gg no tiene un campo de DQ en el set).
+  info: { state: number | null; games: number | null; gamesType: number | null; totalGames: number | null; bestOf: number | null; meDq: boolean | null };
 };
 
 type SetNode = {
   id: number | string; winnerId: number | null; completedAt: number | null; displayScore: string | null;
+  state?: number | null; setGamesType?: number | null; totalGames?: number | null; bestOf?: number | null; games?: ({ id: number } | null)[] | null;
   event: { id: number; isOnline: boolean | null } | null;
   slots: ({ standing?: { stats?: { score?: { value: number | null } | null } | null } | null; entrant: { id: number; isDisqualified?: boolean | null; participants: ({ gamerTag: string | null; player: { id: number } | null } | null)[] | null } | null } | null)[] | null;
 };
@@ -127,7 +130,7 @@ export async function fetchSets(token: string, userId: string, startPage: number
             sets(page: $page, perPage: 25${vs}) {
               pageInfo { totalPages }
               nodes {
-                id winnerId completedAt displayScore
+                id winnerId completedAt displayScore state setGamesType totalGames bestOf games { id }
                 event { id isOnline }
                 slots { standing { stats { score { value } } } entrant { id isDisqualified participants { gamerTag player { id } } } }
               }
@@ -155,6 +158,7 @@ export async function fetchSets(token: string, userId: string, startPage: number
       const lostWhileDq = me.isDisqualified === true && n.winnerId !== me.id;
       const dq = /dq/i.test(n.displayScore ?? "") || scores.some((v) => v !== null && v < 0) || lostWhileDq;
       sets.push({
+        info: { state: n.state ?? null, games: n.games ? n.games.length : null, gamesType: n.setGamesType ?? null, totalGames: n.totalGames ?? null, bestOf: n.bestOf ?? null, meDq: me.isDisqualified ?? null },
         online: n.event.isOnline === true, dq, myScore: scores[mine] ?? null, oppScore: scores[1 - mine] ?? null,
         setId: String(n.id), eventId: String(n.event.id), opponentId: String(rival.player.id),
         opponentTag: rival.gamerTag ?? "Sin tag", won: n.winnerId === me.id, score: n.displayScore ?? "",

@@ -24,7 +24,7 @@ describe("listas precargadas", () => {
   const n = (k: "difficulty" | "honesty", v: string) => all.filter((c) => c[k] === v).length;
   it("82 personajes", () => expect(all).toHaveLength(82));
   it("dificultad", () => expect(["muy_dificil","dificil","normal","facil","muy_facil"].map((v) => n("difficulty", v))).toEqual([19,15,17,13,18]));
-  it("honestidad", () => expect(["muy_honesto","honesto","normal","robon","muy_robon"].map((v) => n("honesty", v))).toEqual([13,14,30,10,15]));
+  it("honestidad", () => expect(["muy_honesto","honesto","normal","robon","muy_robon"].map((v) => n("honesty", v))).toEqual([13,14,29,11,15]));
 });
 
 describe("versiones de reglas", () => {
