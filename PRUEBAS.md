@@ -85,6 +85,7 @@ node test/fase4.e2e.cjs
 **Ajustes a planes anteriores por el cambio de ranking** (las demás pruebas siguen igual):
 
 - Fase 1: se quitaron "ordenar por mérito" y "ordenar por SPR" porque la portada ya no tiene selector de orden. Las pruebas de rangos de fechas ahora comparan la columna Torneos contra los datos del API, en lugar de leer la columna SPR. Se agregó que sin sets el rating sale como "—".
+- Fase 4 (columnas): ya no se recuerda en el navegador qué columnas se apagaron; al recargar vuelven todas activadas, y la prueba "se acuerda de lo apagado" pasó a comprobar eso.
 - Fase 4 (orden por columna): los encabezados llevan ▲/▼ cuando son la columna activa, y las pruebas de columnas los ignoran al comparar nombres.
 - Fase 4 (modificadores): la celda de Tierlist ahora trae el porcentaje junto a la letra, y la prueba "Total = Puntos estándar" pasó a comprobar el producto con los ajustes.
 - Fase 3: el mock de start.gg ahora devuelve sets (6 por player, el Retador los gana todos) y la prueba los baja antes de mirar la portada, porque el ranking sale de los sets. "Ordena por puntos" pasó a "la tabla trae Puntos estándar". "Solo torneos KOA" lee la columna Torneos.
@@ -116,7 +117,8 @@ node test/fase4.e2e.cjs
 | 20 | Perder un set en un torneo donde el propio player quedó descalificado no cuenta (ganar otro set ahí sí); tampoco cuentan sets de resultados marcados como DQ |
 | 21 | Excluir un set a mano (`POST /api/sets/:id/exclude`) lo saca del ranking y del Head to Head; `DELETE` lo regresa. Sirve para DQ que start.gg no marca en su API |
 | 22 | En el Head to Head del perfil, tocar un rival despliega sus sets con botón Excluir/Incluir; el set excluido sale tachado, el marcador deja de contarlo y al incluirlo vuelve a ser el de antes |
-| 23 | Doble clic en Personaje, Tierlist, Honestidad o Dificultad abre un selector en la celda y guarda: Personaje cambia el main del player; los otros tres cambian la regla del personaje (desde hoy, para todos los que lo juegan); el clic simple sigue abriendo el perfil |
+| 23 | Doble clic en Personaje, Honestidad o Dificultad abre un selector en la celda y guarda: Personaje cambia el main del player; los otros dos cambian la regla del personaje (desde hoy, para todos los que lo juegan); el clic simple sigue abriendo el perfil. La tierlist NO se edita desde la tabla, solo en Reglas |
+| 25 | Al cargar la página el periodo es 1 año y están activadas todas las columnas (no se recuerda lo apagado al recargar) |
 | 24 | En el perfil, los enlaces a start.gg y SuperMajor llevan el icono de cada sitio |
 
 Nota (honestidad de Ken): la lista precargada pasó de 30 normal / 10 robón a 29 / 11 porque el staff definió a Ken como robón; `test/scoring.test.ts` cuenta eso.

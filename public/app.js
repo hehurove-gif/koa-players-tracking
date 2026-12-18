@@ -20,9 +20,8 @@ let filling = false;
 const MIN_SETS = 5;
 const SCALE = 5000; // puntos del de más fuerza del roster; los demás son proporcionales
 const COLS = [["main", "Personaje"], ["tier", "Tierlist"], ["honesty", "Honestidad"], ["difficulty", "Dificultad"]];
-const hidden = new Set((() => { try { return JSON.parse(localStorage.getItem("koa-hidden-cols") ?? "[]"); } catch { return []; } })());
+const hidden = new Set(); // al cargar la página todas las columnas están activadas
 let sortKey = "total", sortDir = "desc"; // orden de la tabla; por defecto, por Total de mayor a menor
-const saveHidden = () => { try { localStorage.setItem("koa-hidden-cols", JSON.stringify([...hidden])); } catch { /* sin almacenamiento */ } };
 let setsData = null, setsFailed = false, rateFn = null, modFn = null, ratingMemo = { key: "", value: null };
 const onHome = () => !location.hash || location.hash === "#/";
 async function loadAllSets() {
@@ -135,6 +134,7 @@ function monthsAgo(n) {
   const last = new Date(Date.UTC(y, m - n, 0)).getUTCDate();
   return new Date(Date.UTC(y, m - 1 - n, Math.min(d, last))).toISOString().slice(0, 10);
 }
+from = monthsAgo(12); // periodo por defecto al cargar: último año
 const PRESETS = [["1", "Último mes"], ["3", "3 meses"], ["6", "6 meses"], ["12", "1 año"], ["", "Todo"]];
 const period = () => `<div class="grid gap-3">
   <div class="flex flex-wrap gap-2">${PRESETS.map(([v, l]) => `<button type="button" class="btn2 ${!to && from === (v ? monthsAgo(+v) : "") ? "border-ember text-ember" : ""}" data-preset="${v}">${l}</button>`).join("")}</div>
@@ -221,7 +221,7 @@ function tableArea() {
     const c = data.rules.characters[x.p.main];
     const eff = (factorOf(x, [k]) - 1) * 100;
     const fx = c && modFn ? `<span class="ml-2 text-xs tabular-nums ${eff > 0.05 ? "text-emerald-400" : eff < -0.05 ? "text-rose-400" : "text-zinc-500"}" data-effect="${k}">${eff > 0 ? "+" : ""}${eff.toFixed(1)}%</span>` : "";
-    return `<td class="${cell}" data-cell="${k}" ${c ? `data-edit="${k}" title="Doble clic para editar: cambia al personaje ${esc(x.p.main)} para todos los que lo usan"` : ""}>${c ? esc(k === "tier" ? c.tier : LABEL[c[k]] ?? c[k]) + fx : dash}</td>`;
+    return `<td class="${cell}" data-cell="${k}" ${c && k !== "tier" ? `data-edit="${k}" title="Doble clic para editar: cambia al personaje ${esc(x.p.main)} para todos los que lo usan"` : k === "tier" ? `title="La tierlist se cambia en Reglas"` : ""}>${c ? esc(k === "tier" ? c.tier : LABEL[c[k]] ?? c[k]) + fx : dash}</td>`;
   };
   const row = (x, pos) => {
     const v = std(x), shown = pending ? "…" : v === null ? dash : Math.round(v), t = total(x), shownTotal = pending ? "…" : t === null ? dash : Math.round(t), note = sub(x);
@@ -509,7 +509,7 @@ document.addEventListener("change", (e) => {
   const t = e.target;
   if (t.id === "from") { from = t.value; render(); }
   if (t.id === "to") { to = t.value; render(); }
-  if (t.dataset?.col) { t.checked ? hidden.delete(t.dataset.col) : hidden.add(t.dataset.col); saveHidden(); refreshTable(); }
+  if (t.dataset?.col) { t.checked ? hidden.delete(t.dataset.col) : hidden.add(t.dataset.col); refreshTable(); }
   if (t.id === "koa-only") { koaOnly = t.checked; render(); }
   if (t.id === "min-t") { minTournaments = Math.max(1, Math.floor(Number(t.value)) || 1); render(); }
   if (t.id === "min") { minEntrants = Math.max(0, Number(t.value) || 0); render(); }
@@ -531,8 +531,8 @@ function sortTable(k) {
   else { sortKey = k; sortDir = ["player", "main"].includes(k) ? "asc" : "desc"; }
   refreshTable();
 }
-// Doble clic en Personaje, Tierlist, Honestidad o Dificultad: se edita ahí mismo.
-// Personaje cambia el main del player; los otros tres cambian la regla de ese personaje (aplica a todos los que lo juegan, desde hoy).
+// Doble clic en Personaje, Honestidad o Dificultad: se edita ahí mismo. La tierlist se cambia solo en Reglas (se mueve poco, es anual).
+// Personaje cambia el main del player; los otros dos cambian la regla de ese personaje (aplica a todos los que lo juegan, desde hoy).
 let navTimer = null;
 document.addEventListener("dblclick", (e) => {
   const td = e.target.closest("td[data-edit]");
