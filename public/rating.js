@@ -60,3 +60,24 @@ export function rate(sets, asOf, options = {}) {
   keys.forEach((k, i) => out.set(k, { strength: s[i], sets: count[i], wins: real[i] }));
   return out;
 }
+
+// Modificadores muy ligeros sobre el rating. Los resultados mandan; esto solo desempata y matiza.
+// Orden de importancia: honestidad > tierlist del personaje > dificultad del personaje.
+// El factor de las reglas (p. ej. 1.25) se atenúa: 1 + peso × (factor − 1).
+export const LIGHT = { honesty: 0.5, tier: 0.15, difficulty: 0.1 };
+
+/**
+ * character: { tier, difficulty, honesty } de las reglas (puede ser undefined).
+ * multipliers: rules.multipliers. active: Set o arreglo con "honesty" | "tier" | "difficulty".
+ * Regresa el factor final por el que se multiplica el rating (1 = sin efecto).
+ */
+export function modifierFactor(character, multipliers, active) {
+  if (!character) return 1;
+  const on = new Set(active);
+  let f = 1;
+  for (const k of Object.keys(LIGHT)) {
+    const m = multipliers?.[k]?.[character[k]];
+    if (on.has(k) && typeof m === "number") f *= 1 + LIGHT[k] * (m - 1);
+  }
+  return f;
+}

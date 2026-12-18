@@ -76,11 +76,28 @@ const check = (ok, what) => { console.log((ok ? 'PASA  ' : 'FALLA ') + what); if
     const sB = parseFloat(await cellOf(B.tag, 'standard'));
     check(sB > 0 && sB < 100, 'los demás son proporcionales a su fuerza');
     check(await cellOf(order[3], 'standard') === '—', 'quien no tiene sets suficientes sale con "—" y después de quien sí');
-    check(await p.locator('[data-row]').evaluateAll(es => es.every(e => e.querySelector('[data-cell=total]').innerText === e.querySelector('[data-cell=standard]').innerText)), 'por ahora Total es igual a Puntos estándar');
+    // Modificadores ligeros: Total = Puntos estándar × (1 + efecto de cada columna activa)
+    const totals = () => p.locator('[data-row]').evaluateAll(es => es.map(e => {
+      const g = c => e.querySelector(`[data-cell=${c}]`)?.innerText ?? '';
+      const fx = k => { const m = g(k).match(/([+-]?\d+(?:\.\d+)?)%/); return m ? parseFloat(m[1]) : null; };
+      return { std: parseFloat(g('standard')), total: parseFloat(g('total')), h: fx('honesty'), t: fx('tier'), d: fx('difficulty') };
+    }).filter(r => !isNaN(r.std)));
+    const rowsOn = await totals();
+    const prod = r => [r.h, r.t, r.d].reduce((m, x) => m * (1 + (x ?? 0) / 100), 1);
+    check(rowsOn.length > 0 && rowsOn.every(r => Math.abs(r.total - r.std * prod(r)) < 0.11), 'Total es Puntos estándar por los ajustes que muestran las columnas');
+    check(rowsOn.every(r => Math.abs(r.h ?? 0) <= 5.01 && (r.t ?? 0) >= -2.8 && (r.t ?? 0) <= 4.9 && Math.abs(r.d ?? 0) <= 2.51), 'los ajustes son muy ligeros: honestidad hasta ±5%, tierlist de −2.7% a +4.8%, dificultad hasta ±2.5%');
+    await p.click('[data-col=main]'); await settle();
+    check((await totals()).every((r, i) => r.total === rowsOn[i].total), 'Personaje solo se muestra: apagarlo no cambia el Total');
+    await p.click('[data-col=main]');
+    for (const k of ['tier', 'honesty', 'difficulty']) await p.click(`[data-col=${k}]`);
+    await settle();
+    check((await totals()).every(r => Math.abs(r.total - r.std) < 0.051), 'con Tierlist, Honestidad y Dificultad apagadas Total es igual a Puntos estándar');
+    for (const k of ['tier', 'honesty', 'difficulty']) await p.click(`[data-col=${k}]`);
+    await settle();
     check(await cellOf(A.tag, 'sets') === '10' && await cellOf(B.tag, 'sets') === '10', 'cuenta los sets una sola vez aunque los dos estén en el tracker');
 
     const ch = d.rules.characters[A.main];
-    check(await cellOf(A.tag, 'main') === A.main && await cellOf(A.tag, 'tier') === ch.tier, 'muestra el personaje y su tierlist');
+    check(await cellOf(A.tag, 'main') === A.main && (await cellOf(A.tag, 'tier')).startsWith(ch.tier), 'muestra el personaje y su tierlist');
     check((await cellOf(A.tag, 'honesty')) !== '—' && (await cellOf(A.tag, 'difficulty')) !== '—', 'y su honestidad y dificultad');
 
     await p.click('[data-col=tier]'); await settle();

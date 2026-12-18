@@ -21,12 +21,12 @@ const MIN_SETS = 5;
 const COLS = [["main", "Personaje"], ["tier", "Tierlist"], ["honesty", "Honestidad"], ["difficulty", "Dificultad"]];
 const hidden = new Set((() => { try { return JSON.parse(localStorage.getItem("koa-hidden-cols") ?? "[]"); } catch { return []; } })());
 const saveHidden = () => { try { localStorage.setItem("koa-hidden-cols", JSON.stringify([...hidden])); } catch { /* sin almacenamiento */ } };
-let setsData = null, setsFailed = false, rateFn = null, ratingMemo = { key: "", value: null };
+let setsData = null, setsFailed = false, rateFn = null, modFn = null, ratingMemo = { key: "", value: null };
 const onHome = () => !location.hash || location.hash === "#/";
 async function loadAllSets() {
   try {
     const [r, mod] = await Promise.all([api("/sets"), import("./rating.js")]);
-    rateFn = mod.rate;
+    rateFn = mod.rate; modFn = mod.modifierFactor;
     const changed = !setsData || setsData.sets.length !== r.sets.length || JSON.stringify(setsData.players) !== JSON.stringify(r.players);
     setsData = r; setsFailed = false;
     if (changed && onHome() && data) refreshTable();
@@ -153,15 +153,21 @@ function tableArea() {
     const g = rt?.get("p" + p.id);
     return { p, n: rs.length, koa: rs.filter((r) => r.koa).length, sets: g?.sets ?? 0, strength: g && g.sets >= MIN_SETS ? g.strength : null };
   });
+  // Modificadores muy ligeros: se aplican los de las columnas que están visibles (Personaje solo se muestra).
+  const active = ["honesty", "tier", "difficulty"].filter((k) => !hidden.has(k));
+  const factorOf = (x, only = active) => modFn ? modFn(data.rules.characters[x.p.main], data.rules.multipliers, only) : 1;
+  stats.forEach((x) => { x.factor = factorOf(x); });
   const min = Math.max(1, minTournaments);
-  const byStrength = (a, b) => (b.strength ?? -1) - (a.strength ?? -1) || b.n - a.n || a.p.tag.localeCompare(b.p.tag, "es");
+  const score = (x) => x.strength === null ? -1 : x.strength * x.factor;
+  const byStrength = (a, b) => score(b) - score(a) || b.n - a.n || a.p.tag.localeCompare(b.p.tag, "es");
   const roster = stats.filter((x) => !x.p.contender);
   const ranked = roster.filter((x) => x.n >= min).sort(byStrength);
   const rest = roster.filter((x) => x.n < min);
   const contenders = stats.filter((x) => x.p.contender).sort((a, b) => (b.n > 0) - (a.n > 0) || (b.n ? byStrength(a, b) : 0));
-  // El #1 del roster vale 100 y los demás son proporcionales a su fuerza.
-  const leader = ranked[0]?.strength ?? null;
+  // Puntos estándar: el de más fuerza del roster vale 100 y los demás son proporcionales. Total = estándar × modificadores ligeros.
+  const leader = ranked.reduce((m, x) => x.strength !== null && x.strength > m ? x.strength : m, 0) || null;
   const std = (x) => x.strength === null || leader === null ? null : (100 * x.strength) / leader;
+  const total = (x) => { const v = std(x); return v === null ? null : v * x.factor; };
   const rated = ranked.filter((x) => x.strength !== null);
   const sub = (x) => {
     const parts = [];
@@ -181,10 +187,12 @@ function tableArea() {
   const colCell = (k, x) => {
     if (k === "main") return `<td class="${cell}" data-cell="main"><span class="flex items-center gap-2">${icon(x.p.main, "size-6")}${x.p.main ? esc(x.p.main) : dash}</span></td>`;
     const c = data.rules.characters[x.p.main];
-    return `<td class="${cell}" data-cell="${k}">${c ? esc(k === "tier" ? c.tier : LABEL[c[k]] ?? c[k]) : dash}</td>`;
+    const eff = (factorOf(x, [k]) - 1) * 100;
+    const fx = c && modFn ? `<span class="ml-2 text-xs tabular-nums ${eff > 0.05 ? "text-emerald-400" : eff < -0.05 ? "text-rose-400" : "text-zinc-500"}" data-effect="${k}">${eff > 0 ? "+" : ""}${eff.toFixed(1)}%</span>` : "";
+    return `<td class="${cell}" data-cell="${k}">${c ? esc(k === "tier" ? c.tier : LABEL[c[k]] ?? c[k]) + fx : dash}</td>`;
   };
   const row = (x, pos) => {
-    const v = std(x), shown = pending ? "…" : v === null ? dash : v.toFixed(1), note = sub(x);
+    const v = std(x), shown = pending ? "…" : v === null ? dash : v.toFixed(1), t = total(x), shownTotal = pending ? "…" : t === null ? dash : t.toFixed(1), note = sub(x);
     return `<tr data-row="${esc(x.p.tag)}" data-href="#/player/${x.p.id}" class="cursor-pointer hover:bg-zinc-900">
       <td class="${cell} text-center font-display text-lg tabular-nums ${pos && pos <= 3 ? "text-ember" : "text-zinc-500"}">${pos ?? ""}</td>
       <td class="${cell}"><a href="#/player/${x.p.id}" class="font-medium hover:underline">${esc(x.p.tag)}</a>${note ? `<span class="block text-xs text-zinc-500">${esc(note)}</span>` : ""}</td>
@@ -192,12 +200,12 @@ function tableArea() {
       <td class="${cell} text-right tabular-nums" data-cell="torneos">${x.n}</td>
       <td class="${cell} text-right tabular-nums" data-cell="sets">${pending ? "…" : x.sets}</td>
       <td class="${cell} text-right font-semibold tabular-nums" data-cell="standard">${shown}</td>
-      <td class="${cell} text-right font-semibold tabular-nums" data-cell="total">${shown}</td></tr>`;
+      <td class="${cell} text-right font-semibold tabular-nums" data-cell="total">${shownTotal}</td></tr>`;
   };
   const section = (t) => `<tr><th colspan="${span}" class="border border-zinc-800 bg-zinc-900 px-3 py-2 text-left text-xs font-medium text-zinc-400">${t}</th></tr>`;
   const message = (t) => `<tr><td colspan="${span}" class="${cell} text-center text-sm text-zinc-500">${t}</td></tr>`;
   let pos = 0;
-  const rows = ranked.map((x, i) => { const v = std(x); if (v === null) return row(x, null); if (!i || v.toFixed(6) !== std(ranked[i - 1])?.toFixed(6)) pos = i + 1; return row(x, pos); }).join("");
+  const rows = ranked.map((x, i) => { const v = total(x); if (v === null) return row(x, null); if (!i || v.toFixed(6) !== total(ranked[i - 1])?.toFixed(6)) pos = i + 1; return row(x, pos); }).join("");
   if (!data.players.length) return `<p class="py-16 text-center text-sm text-zinc-500">Todavía no hay players. Pega abajo el link de su perfil de start.gg.</p>`;
   const chip = ([k, l]) => `<label class="relative flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-sm ${hidden.has(k) ? "border-zinc-800 text-zinc-500" : "border-ember/50 bg-ember/5 text-zinc-100"}">
     <span class="relative block h-4 w-7 shrink-0">
@@ -210,7 +218,7 @@ function tableArea() {
     <div class="mt-4 overflow-x-auto rounded-md border border-zinc-700">
       <table id="ranking" class="w-full min-w-[640px] border-collapse text-sm">
         <thead class="bg-zinc-800 text-xs text-zinc-300"><tr>
-          ${th("#", "w-10 text-center")}${th("Player")}${visible.map(([, l]) => th(l)).join("")}${th("Torneos", "text-right", "Torneos que cuentan en el periodo")}${th("Sets", "text-right", "Sets que entran al rating en el periodo")}${th("Puntos estándar", "text-right text-ember", "Rating por sets estilo Schustats. El #1 del roster vale 100")}${th("Total", "text-right", "Por ahora igual a Puntos estándar")}
+          ${th("#", "w-10 text-center")}${th("Player")}${visible.map(([, l]) => th(l)).join("")}${th("Torneos", "text-right", "Torneos que cuentan en el periodo")}${th("Sets", "text-right", "Sets que entran al rating en el periodo")}${th("Puntos estándar", "text-right text-ember", "Rating por sets estilo Schustats. El #1 del roster vale 100")}${th("Total", "text-right", "Puntos estándar con los modificadores activos. Ordena la tabla")}
         </tr></thead>
         <tbody id="ranked">${rows || message(`Nadie tiene ${min} ${min === 1 ? "torneo" : "torneos"} que cuenten con estos filtros. Amplía el periodo o baja el mínimo.`)}</tbody>
         ${rest.length ? `<tbody id="unranked">${section("Sin suficientes torneos en este periodo")}${rest.map((x) => row(x, null)).join("")}</tbody>` : ""}
@@ -222,8 +230,9 @@ function tableArea() {
       <summary class="cursor-pointer text-sm text-zinc-300">¿Cómo se calcula Puntos estándar?</summary>
       <div class="mt-3 max-w-prose space-y-2 text-xs leading-relaxed text-zinc-400">
         <p>Es un rating por sets, parecido al de Schustats (modelo Bradley-Terry): cada set ganado o perdido cuenta según qué tan fuerte es el rival. Ganarle a alguien fuerte suma más que ganarle a alguien débil, y cuenta el récord directo contra cada quien.</p>
-        <p>Los sets recientes pesan más (a un año pesan la mitad) y enfrentar a la misma persona más de 5 veces en el periodo pesa menos. Se necesitan al menos ${MIN_SETS} sets en el periodo. El #1 del roster vale 100 y los demás son proporcionales a su fuerza.</p>
-        <p>Es una aproximación al método público de Schustats, no una copia exacta. Total es igual a Puntos estándar por ahora: Tierlist, Honestidad y Dificultad solo se muestran y todavía no se suman.</p>
+        <p>Los sets recientes pesan más (a un año pesan la mitad) y enfrentar a la misma persona más de 5 veces en el periodo pesa menos. Se necesitan al menos ${MIN_SETS} sets en el periodo. El de más fuerza del roster vale 100 y los demás son proporcionales.</p>
+        <p><b class="text-zinc-300">Total</b> es Puntos estándar con ajustes muy ligeros, y es lo que ordena la tabla. Los resultados mandan; después pesan, en este orden, la honestidad (hasta ±5%), la tierlist del personaje (hasta unos −3% a +5%) y su dificultad (hasta −1.5% a +2.5%). Cada ajuste se aplica solo si su columna está activada, y el porcentaje aparece junto al dato. Personaje solo se muestra.</p>
+        <p>Es una aproximación al método público de Schustats, no una copia exacta.</p>
       </div>
     </details>`;
 }

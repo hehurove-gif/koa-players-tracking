@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error módulo del navegador, sin tipos
-import { rate } from "../public/rating.js";
+import { rate, modifierFactor, LIGHT } from "../public/rating.js";
 
 type S = { a: string; b: string; aWon: boolean; t: number };
 const NOW = 1_800_000_000, DAY = 86400;
@@ -65,5 +65,31 @@ describe("rating por sets", () => {
     const all = [...sets("A", "B", 4, 2, NOW - 30 * DAY), ...sets("B", "C", 3, 3), ...sets("A", "C", 5, 1, NOW - 90 * DAY)];
     const a = rate(all, NOW), b = rate([...all].reverse(), NOW);
     for (const k of ["A", "B", "C"]) expect(str(a, k)).toBeCloseTo(str(b, k), 6);
+  });
+});
+
+describe("modificadores ligeros", () => {
+  const mult = {
+    tier: { "S+": 0.82, "B+": 1, E: 1.32 },
+    difficulty: { muy_facil: 0.85, muy_dificil: 1.25 },
+    honesty: { muy_robon: 0.9, muy_honesto: 1.1, normal: 1 },
+  };
+  it("sin personaje o sin modificadores activos no cambia nada", () => {
+    expect(modifierFactor(undefined, mult, ["honesty"])).toBe(1);
+    expect(modifierFactor({ tier: "E", difficulty: "muy_dificil", honesty: "muy_robon" }, mult, [])).toBe(1);
+  });
+  it("atenúa el factor de las reglas", () => {
+    expect(modifierFactor({ tier: "B+", difficulty: "normal", honesty: "muy_honesto" }, mult, ["honesty"])).toBeCloseTo(1.05);
+    expect(modifierFactor({ tier: "S+", difficulty: "normal", honesty: "normal" }, mult, ["tier"])).toBeCloseTo(1 + 0.15 * -0.18);
+  });
+  it("honestidad pesa más que tierlist y esta más que dificultad (mismo extremo de las reglas)", () => {
+    const h = Math.abs(modifierFactor({ honesty: "muy_robon" }, mult, ["honesty"]) - 1);
+    const t = Math.abs(modifierFactor({ tier: "E" }, mult, ["tier"]) - 1);
+    const d = Math.abs(modifierFactor({ difficulty: "muy_facil" }, mult, ["difficulty"]) - 1);
+    expect(h).toBeGreaterThan(d); expect(t).toBeGreaterThan(d); expect(LIGHT.honesty).toBeGreaterThan(LIGHT.tier); expect(LIGHT.tier).toBeGreaterThan(LIGHT.difficulty);
+  });
+  it("combina los modificadores activos multiplicándolos", () => {
+    const f = modifierFactor({ tier: "E", difficulty: "muy_dificil", honesty: "muy_honesto" }, mult, ["tier", "honesty", "difficulty"]);
+    expect(f).toBeCloseTo(1.05 * (1 + 0.15 * 0.32) * 1.025, 6);
   });
 });

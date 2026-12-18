@@ -85,9 +85,10 @@ node test/fase4.e2e.cjs
 **Ajustes a planes anteriores por el cambio de ranking** (las demás pruebas siguen igual):
 
 - Fase 1: se quitaron "ordenar por mérito" y "ordenar por SPR" porque la portada ya no tiene selector de orden. Las pruebas de rangos de fechas ahora comparan la columna Torneos contra los datos del API, en lugar de leer la columna SPR. Se agregó que sin sets el rating sale como "—".
+- Fase 4 (modificadores): la celda de Tierlist ahora trae el porcentaje junto a la letra, y la prueba "Total = Puntos estándar" pasó a comprobar el producto con los ajustes.
 - Fase 3: el mock de start.gg ahora devuelve sets (6 por player, el Retador los gana todos) y la prueba los baja antes de mirar la portada, porque el ranking sale de los sets. "Ordena por puntos" pasó a "la tabla trae Puntos estándar". "Solo torneos KOA" lee la columna Torneos.
 
-`test/rating.test.ts` (unitarias del rating por sets): sin sets no hay ratings; gana quien gana más; récords iguales dan fuerzas iguales; la media geométrica es 1; cuenta sets y victorias; ganarle a un rival fuerte vale más; transitividad; lo reciente pesa más; repetir rival más de 5 veces pesa menos; pocos sets no se disparan; caso Swain y Osha (7-0 directo con rivales parecidos); no depende del orden de los sets.
+`test/rating.test.ts` (unitarias del rating por sets): sin sets no hay ratings; gana quien gana más; récords iguales dan fuerzas iguales; la media geométrica es 1; cuenta sets y victorias; ganarle a un rival fuerte vale más; transitividad; lo reciente pesa más; repetir rival más de 5 veces pesa menos; pocos sets no se disparan; caso Swain y Osha (7-0 directo con rivales parecidos); no depende del orden de los sets. Modificadores ligeros: sin personaje o sin columnas activas no cambian nada; atenúan el factor de las reglas; honestidad > tierlist > dificultad; se combinan multiplicando.
 
 | # | Qué se prueba en `fase4.e2e.cjs` |
 |---|---|
@@ -96,7 +97,7 @@ node test/fase4.e2e.cjs
 | 3 | No hay selector de orden ni simulaciones: un solo ranking |
 | 4 | El orden sale de los sets, no de los puntos por torneo (el de mejores puestos pero que pierde sus sets no queda primero) |
 | 5 | El #1 vale 100 y los demás son proporcionales; sin sets suficientes sale "—" y al final |
-| 6 | Total es igual a Puntos estándar por ahora |
+| 6 | Total = Puntos estándar × los ajustes que muestran las columnas; los ajustes son ligeros (honestidad ±5%, tierlist −2.7% a +4.8%, dificultad ±2.5%); Personaje solo se muestra; con las tres columnas apagadas Total = Puntos estándar |
 | 7 | Cada set cuenta una sola vez aunque los dos players estén en el tracker |
 | 8 | Muestra personaje, tierlist, honestidad y dificultad |
 | 9 | Cada columna de personaje se apaga y se enciende, y se acuerda al recargar |
