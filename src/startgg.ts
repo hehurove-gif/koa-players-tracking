@@ -99,12 +99,13 @@ export async function fetchPlayerId(token: string, userId: string, f: Fetcher): 
 
 export type FetchedSet = {
   setId: string; eventId: string; opponentId: string; opponentTag: string; won: boolean; score: string;
+  online: boolean; dq: boolean; myScore: number | null; oppScore: number | null;
 };
 
 type SetNode = {
   id: number | string; winnerId: number | null; completedAt: number | null; displayScore: string | null;
-  event: { id: number } | null;
-  slots: ({ entrant: { id: number; participants: ({ gamerTag: string | null; player: { id: number } | null } | null)[] | null } | null } | null)[] | null;
+  event: { id: number; isOnline: boolean | null } | null;
+  slots: ({ standing?: { stats?: { score?: { value: number | null } | null } | null } | null; entrant: { id: number; participants: ({ gamerTag: string | null; player: { id: number } | null } | null)[] | null } | null } | null)[] | null;
 };
 type SetsData = {
   user: { player: { id: number; sets: { pageInfo: { totalPages: number }; nodes: (SetNode | null)[] | null } | null } | null } | null;
@@ -127,8 +128,8 @@ export async function fetchSets(token: string, userId: string, startPage: number
               pageInfo { totalPages }
               nodes {
                 id winnerId completedAt displayScore
-                event { id }
-                slots { entrant { id participants { gamerTag player { id } } } }
+                event { id isOnline }
+                slots { standing { stats { score { value } } } entrant { id participants { gamerTag player { id } } } }
               }
             }
           }
@@ -139,7 +140,7 @@ export async function fetchSets(token: string, userId: string, startPage: number
     const player = data.user?.player;
     if (!player?.sets) throw new Error("start.gg no devolvió los sets de este player");
     for (const n of player.sets.nodes ?? []) {
-      if (!n?.event || !n.completedAt || n.winnerId == null || n.displayScore === "DQ") continue;
+      if (!n?.event || !n.completedAt || n.winnerId == null) continue;
       const entrants = (n.slots ?? []).map((s) => s?.entrant);
       if (entrants.length !== 2 || entrants.some((e) => e?.participants?.length !== 1)) continue;
       const mine = entrants.findIndex((e) => e!.participants![0]?.player?.id === player.id);
@@ -147,7 +148,11 @@ export async function fetchSets(token: string, userId: string, startPage: number
       const me = entrants[mine]!, opp = entrants[1 - mine]!, rival = opp.participants![0];
       if (!rival?.player || rival.player.id === player.id) continue;
       if (n.winnerId !== me.id && n.winnerId !== opp.id) continue;
+      // DQ: start.gg marca el marcador del descalificado con un valor negativo, o el set dice "DQ". No es un set jugado.
+      const scores = (n.slots ?? []).map((s) => s?.standing?.stats?.score?.value ?? null);
+      const dq = /dq/i.test(n.displayScore ?? "") || scores.some((v) => v !== null && v < 0);
       sets.push({
+        online: n.event.isOnline === true, dq, myScore: scores[mine] ?? null, oppScore: scores[1 - mine] ?? null,
         setId: String(n.id), eventId: String(n.event.id), opponentId: String(rival.player.id),
         opponentTag: rival.gamerTag ?? "Sin tag", won: n.winnerId === me.id, score: n.displayScore ?? "",
       });

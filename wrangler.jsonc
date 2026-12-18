@@ -12,7 +12,7 @@
     { "pattern": "koa-hub.com/esports/tracker/*", "zone_name": "koa-hub.com" }
   ],
   "d1_databases": [{ "binding": "DB", "database_name": "koa-players-tracking" }],
-  "triggers": { "crons": ["17 * * * *"] },
+  "triggers": { "crons": ["*/15 * * * *"] },
   "observability": {
     "enabled": true,
     "logs": { "enabled": true, "invocation_logs": true, "persist": true }

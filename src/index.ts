@@ -127,7 +127,7 @@ app.get("/api/sets", async (c) => {
     FROM sets s
     LEFT JOIN results r ON r.player_id = s.player_id AND r.event_id = s.event_id
     LEFT JOIN event_meta m ON m.event_id = s.event_id AND m.videogame_id = ?1 AND m.event_type = ?2 AND m.start_at IS NOT NULL
-    WHERE r.event_id IS NOT NULL OR m.event_id IS NOT NULL`).bind(ULTIMATE, SINGLES)
+    WHERE (r.event_id IS NOT NULL OR m.event_id IS NOT NULL) AND COALESCE(s.online, 0) = 0 AND COALESCE(s.dq, 0) = 0`).bind(ULTIMATE, SINGLES)
     .all<{ set_id: string; player_id: number; opponent_id: string; won: number; event_id: string; extra: number; m_start: number | null; m_entrants: number | null; m_koa: number }>();
   const seen = new Set<string>();
   const sets: [string, number, string, number, string][] = [];
@@ -186,7 +186,7 @@ app.get("/api/players/:id/sets", async (c) => {
       FROM sets s
       LEFT JOIN results r ON r.player_id = s.player_id AND r.event_id = s.event_id
       LEFT JOIN event_meta m ON m.event_id = s.event_id AND m.videogame_id = ?2 AND m.event_type = ?3 AND m.start_at IS NOT NULL
-      WHERE s.player_id = ?1 AND (r.event_id IS NOT NULL OR m.event_id IS NOT NULL) ORDER BY start_at DESC`).bind(id, ULTIMATE, SINGLES)
+      WHERE s.player_id = ?1 AND (r.event_id IS NOT NULL OR m.event_id IS NOT NULL) AND COALESCE(s.online, 0) = 0 AND COALESCE(s.dq, 0) = 0 ORDER BY start_at DESC`).bind(id, ULTIMATE, SINGLES)
       .all<{ opponent_id: string; opponent_tag: string; won: number; start_at: number; entrants: number | null }>(),
   ]);
   return c.json({
