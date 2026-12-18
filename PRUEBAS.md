@@ -20,15 +20,15 @@ node test/fase1.e2e.cjs             # app completa en wrangler dev + navegador, 
 | 5 | Links de start.gg válidos e inválidos; paginación; errores 401, 429 y 500 | `npm test` |
 | 6 | Sin sesión o con cookie falsificada no se lee nada | e2e |
 | 7 | Login, contraseña incorrecta, cerrar sesión | e2e |
-| 8 | Agregar player por link y bajar su historial; quitarlo | e2e |
+| 8 | Agregar player por link eligiendo Main, mostrar su stock icon, bajar su historial; quitarlo | e2e |
 | 9 | DQ y "seed no confiable" fuera de los promedios; filtro por entrants | e2e |
-| 10 | Main del player y personaje por torneo | e2e |
+| 10 | Main del player (el icono cambia al importar o editarlo) y personaje por torneo | e2e |
 | 11 | Actualizar no pisa lo que editó el staff | e2e |
 | 12 | Reglas: "de hoy en adelante" conserva el pasado, "recalcular todo" lo cambia | e2e |
 | 13 | El cron trae torneos nuevos sin intervención | e2e |
 | 14 | Sin scroll horizontal en celular en las tres pantallas | e2e |
 | 16 | Funciona bajo `/esports/tracker/`: redirección, login, cookie acotada a esa ruta, assets sin 404 | e2e |
-| 17 | Los 82 personajes tienen icono | e2e |
+| 17 | Los 82 personajes seleccionables tienen icono y están los 89 stock icons | e2e |
 | 18 | Ranking por mérito o SPR, con mínimo de torneos, filtrado de X a Y fecha (también en el perfil) | e2e |
 
 Los datos de la prueba e2e son simulados y viven en una base temporal; nunca llegan a la base real.

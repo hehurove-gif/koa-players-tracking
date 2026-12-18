@@ -145,7 +145,7 @@ app.get("/api/sets", async (c) => {
 app.post("/api/players", async (c) => {
   const token = c.env.STARTGG_TOKEN;
   if (!token) return fail(c, 503, "Falta configurar el secret STARTGG_TOKEN");
-  const { url, contender } = await c.req.json<{ url?: string; contender?: boolean }>();
+  const { url, main, contender } = await c.req.json<{ url?: string; main?: string | null; contender?: boolean }>();
   const slug = parseUserSlug(String(url ?? ""));
   if (!slug) return fail(c, 400, "Pega el link del perfil, por ejemplo https://www.start.gg/user/1a2b3c4d");
   try {
@@ -153,7 +153,7 @@ app.post("/api/players", async (c) => {
     if (await c.env.DB.prepare(`SELECT 1 FROM players WHERE startgg_user_id = ?`).bind(user.id).first()) return fail(c, 409, `${user.tag} ya está en la lista`);
     // Primero se baja el historial: si start.gg falla, no queda un player a medias.
     const rows = await fetchResults(token, user.id, FULL_PAGES, fetcher(c.env));
-    const ins = await c.env.DB.prepare(`INSERT INTO players (startgg_user_id, slug, tag, contender) VALUES (?,?,?,?) RETURNING id`).bind(user.id, slug, user.tag, contender === true ? 1 : 0).first<{ id: number }>();
+    const ins = await c.env.DB.prepare(`INSERT INTO players (startgg_user_id, slug, tag, main, contender) VALUES (?,?,?,?,?) RETURNING id`).bind(user.id, slug, user.tag, main || null, contender === true ? 1 : 0).first<{ id: number }>();
     await saveResults(c.env.DB, ins!.id, rows);
     // Enseguida baja la primera tanda de sets (primero el historial contra el roster). Si falla, no se pierde el player:
     // la pantalla sigue pidiendo tandas y el cron termina el resto.

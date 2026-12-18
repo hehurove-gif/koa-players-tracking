@@ -79,13 +79,16 @@ const check = (ok, what) => { console.log((ok ? 'PASA  ' : 'FALLA ') + what); if
     await p.evaluate(async (ids) => { for (const id of ids) await fetch('/api/players/' + id, { method: 'DELETE' }); }, seeded.map(x => x.id));
     await p.reload();
     check(await has('Todavía no hay players'), 'un player quitado no vuelve a aparecer');
+    await p.selectOption('#add-main', 'Greninja');
     await p.fill('#url', 'https://www.start.gg/user/1a2b3c4d'); await p.click('#add button');
     check(await has('PlayerSimulado'), 'agregar por link crea el player');
     check(await has('Torneo A (simulado)'), 'se baja su historial');
+    check(await p.locator('#edit select[name=main]').inputValue() === 'Greninja' && await p.locator('img[title="Greninja"]').count() > 0, 'el main importado muestra automáticamente su stock icon');
     check(await has('SPR +3') && await has('SPR -4'), 'SPR: seed 17 a 7° = +3, seed 1 a 5° = -4');
     check(await has('DQ, no cuenta'), 'el DQ se marca y no cuenta');
     await p.selectOption('#edit select[name=main]', 'Sheik'); await p.click('#edit button');
     check(await has('Mérito +4.3') && await has('Mérito -2.8'), 'con main Sheik: +4.3 y -2.8');
+    check(await p.locator('img[title="Sheik"]').count() > 0, 'al cambiar el main se actualiza el stock icon');
     await p.selectOption('[data-event="101"] [data-char]', 'Steve');
     check(await has('Mérito +2.2'), 'personaje por torneo le gana al main');
     await p.check('[data-event="102"] [data-excluded]');
@@ -145,8 +148,8 @@ const check = (ok, what) => { console.log((ok ? 'PASA  ' : 'FALLA ') + what); if
     await p.selectOption('#edit select[name=main]', 'Greninja'); await p.click('#edit button');
     await p.waitForTimeout(1500);
     check(await p.locator('img[title="Greninja"]').first().evaluate(i => i.complete && i.naturalWidth === 96), 'se ve el icono del personaje');
-    const icons = require('fs').readdirSync(repo + '/public/assets/chars');
-    check(icons.length === 82, 'están los 82 iconos');
+    const icons = require('fs').readdirSync(repo + '/public/assets/chars').filter(x => x.endsWith('.png'));
+    check(icons.length === 89, 'están los 89 stock icons');
     check(bad.length === 0, 'ningún archivo da 404' + (bad.length ? ': ' + bad.join(', ') : ''));
     if (process.env.SHOTS) {
       await p.waitForTimeout(5000);

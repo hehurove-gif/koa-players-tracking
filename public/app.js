@@ -284,6 +284,7 @@ function home() {
 const refreshTable = () => { const el = $("#table-area"); if (el) el.innerHTML = tableArea(); else render(); };
 const addForm = () => `<form id="add" class="flex flex-col gap-2 sm:flex-row">
       <input id="url" class="flex-1" placeholder="https://www.start.gg/user/..." required>
+      <select id="add-main" aria-label="Personaje main">${charOptions("", "Sin main")}</select>
       <select id="add-as" aria-label="Agregar como"><option value="">Al roster</option><option value="1">Como contendiente</option></select>
       <button class="btn">Agregar player</button></form>`;
 function rosterControls(p) {
@@ -489,7 +490,7 @@ document.addEventListener("submit", async (e) => {
     try { await api("/login", "POST", { password: $("#password").value }); $("#password").value = ""; await load(); } catch (err) { toast(err.message); }
   } else if (f.id === "add") {
     toast("Bajando su historial de start.gg...");
-    await act(async () => { const r = await api("/players", "POST", { url: $("#url").value, contender: $("#add-as").value === "1" }); location.hash = `#/player/${r.id}`; }, "Player agregado");
+    await act(async () => { const r = await api("/players", "POST", { url: $("#url").value, main: $("#add-main").value, contender: $("#add-as").value === "1" }); location.hash = `#/player/${r.id}`; }, "Player agregado");
   } else if (f.id === "edit") {
     await act(() => api(`/players/${f.dataset.id}`, "PATCH", { main: f.main.value, supermajor_url: f.supermajor_url.value }), "Guardado");
   } else if (f.id === "rules") {
