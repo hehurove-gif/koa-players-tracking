@@ -19,7 +19,7 @@ npx wrangler secret put STAFF_PASSWORD      # la contraseña con la que entra el
 npx wrangler secret put STARTGG_TOKEN       # https://start.gg/admin/profile/developer
 ```
 
-Las tablas, el roster y las reglas iniciales se crean solos en la primera visita.
+Las tablas, el roster y las reglas iniciales se inicializan automáticamente en la primera visita.
 
 ## Desarrollo local
 
