@@ -105,7 +105,7 @@ export type FetchedSet = {
 type SetNode = {
   id: number | string; winnerId: number | null; completedAt: number | null; displayScore: string | null;
   event: { id: number; isOnline: boolean | null } | null;
-  slots: ({ standing?: { stats?: { score?: { value: number | null } | null } | null } | null; entrant: { id: number; participants: ({ gamerTag: string | null; player: { id: number } | null } | null)[] | null } | null } | null)[] | null;
+  slots: ({ standing?: { stats?: { score?: { value: number | null } | null } | null } | null; entrant: { id: number; isDisqualified?: boolean | null; participants: ({ gamerTag: string | null; player: { id: number } | null } | null)[] | null } | null } | null)[] | null;
 };
 type SetsData = {
   user: { player: { id: number; sets: { pageInfo: { totalPages: number }; nodes: (SetNode | null)[] | null } | null } | null } | null;
@@ -129,7 +129,7 @@ export async function fetchSets(token: string, userId: string, startPage: number
               nodes {
                 id winnerId completedAt displayScore
                 event { id isOnline }
-                slots { standing { stats { score { value } } } entrant { id participants { gamerTag player { id } } } }
+                slots { standing { stats { score { value } } } entrant { id isDisqualified participants { gamerTag player { id } } } }
               }
             }
           }
@@ -150,7 +150,10 @@ export async function fetchSets(token: string, userId: string, startPage: number
       if (n.winnerId !== me.id && n.winnerId !== opp.id) continue;
       // DQ: start.gg marca el marcador del descalificado con un valor negativo, o el set dice "DQ". No es un set jugado.
       const scores = (n.slots ?? []).map((s) => s?.standing?.stats?.score?.value ?? null);
-      const dq = /dq/i.test(n.displayScore ?? "") || scores.some((v) => v !== null && v < 0);
+      // También cuenta como DQ perder un set en un torneo donde el propio player quedó descalificado
+      // (start.gg lo saca de su historial aunque el marcador parezca normal).
+      const lostWhileDq = me.isDisqualified === true && n.winnerId !== me.id;
+      const dq = /dq/i.test(n.displayScore ?? "") || scores.some((v) => v !== null && v < 0) || lostWhileDq;
       sets.push({
         online: n.event.isOnline === true, dq, myScore: scores[mine] ?? null, oppScore: scores[1 - mine] ?? null,
         setId: String(n.id), eventId: String(n.event.id), opponentId: String(rival.player.id),

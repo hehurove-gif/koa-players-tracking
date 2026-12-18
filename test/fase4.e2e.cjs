@@ -27,7 +27,10 @@ const setsFor = (id) => { const r = role[id], me = PID(id), out = [];
     // Un set de torneo online y un set con DQ (marcador -1 aunque el texto parezca normal), en torneos que sí están en los resultados: no deben contar
     const online = set(r + 'on', 300, me, EXT, 'Externo', true); online.event.isOnline = true;
     const dq = set(r + 'dq', 301, me, EXT, 'Externo', true); dq.slots[1].standing = { stats: { score: { value: -1 } } };
-    out.push(online, dq);
+    // Perder un set en un torneo donde el propio player quedó descalificado tampoco cuenta; ganar otro set de ese torneo sí
+    const lostDq = set(r + 'ld', 302, me, EXT, 'Externo', false); lostDq.slots[0].entrant.isDisqualified = true;
+    const wonDq = set(r + 'wd', 302, me, EXT, 'Externo', true); wonDq.slots[0].entrant.isDisqualified = true;
+    out.push(online, dq, lostDq, wonDq);
     out.push(set(r + 'x0', 8001, me, EXT, 'Externo', true), set(r + 'x1', 8001, me, EXT, 'Externo', false), set(r + 'x2', 8002, me, EXT, 'Externo', true)); }
   if (Number(id) === NEW) return [set(7700, 500, me, PID(uid(A)), A.tag, true), set(7701, 500, me, EXT, 'Externo', false)];
   return out.map((s, i) => typeof s.id === 'string' ? { ...s, id: 5000 + i + Number(id) % 1000 } : s); };
@@ -159,9 +162,9 @@ const check = (ok, what) => { console.log((ok ? 'PASA  ' : 'FALLA ') + what); if
     check(!ex.events['8002'] && !ex.sets.some(x => x[4] === '8002'), 'los de otro juego no cuentan');
     check(ex.sets.filter(x => x[4] === '8001').length === 2, 'y sus sets sí cuentan');
     const cId = d.players.find(x => role[Number(x.startgg_user_id)] === 'C').id;
-    check(ex.sets.filter(x => x[1] === cId).length === 8, 'los sets online y los ganados por DQ no cuentan en el ranking');
+    check(ex.sets.filter(x => x[1] === cId).length === 9, 'los sets online, los ganados por DQ y las derrotas en un torneo donde quedó descalificado no cuentan en el ranking (las victorias sí)');
     const hh = await api('/api/players/' + cId + '/sets');
-    check(hh.sets.filter(x => x.start_at === 1796000000).length === 2 && hh.sets.length === 6 + 2, 'el Head to Head del perfil también cuenta esos torneos (y no los de otro juego, ni online, ni DQ)');
+    check(hh.sets.filter(x => x.start_at === 1796000000).length === 2 && hh.sets.length === 6 + 2 + 1, 'el Head to Head del perfil también cuenta esos torneos (y no los de otro juego, ni online, ni DQ)');
 
     // Agregar un player nuevo: baja sets al instante, y primero el historial contra el roster
     const before = h2h.length;

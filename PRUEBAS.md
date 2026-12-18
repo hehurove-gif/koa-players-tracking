@@ -113,3 +113,4 @@ node test/fase4.e2e.cjs
 | 17 | Los sets del player nuevo están disponibles sin pedir nada más |
 | 18 | El Head to Head del perfil también cuenta los torneos fuera de resultados (y no los de otro juego); `/api/sets` llena los datos de torneos faltantes al abrirse |
 | 19 | No cuentan los sets de torneos online ni los ganados por DQ (marcador negativo, aunque el texto parezca normal), ni en el ranking ni en el Head to Head del perfil |
+| 20 | Perder un set en un torneo donde el propio player quedó descalificado no cuenta (ganar otro set ahí sí); tampoco cuentan sets de resultados marcados como DQ |
