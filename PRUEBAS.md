@@ -120,6 +120,6 @@ node test/fase4.e2e.cjs
 | 23 | Doble clic en Personaje, Honestidad o Dificultad abre un selector en la celda y guarda: Personaje cambia el main del player; los otros dos cambian la regla del personaje (desde hoy, para todos los que lo juegan); el clic simple sigue abriendo el perfil. La tierlist NO se edita desde la tabla, solo en Reglas |
 | 25 | Al cargar la página el periodo es 1 año y están activadas todas las columnas (no se recuerda lo apagado al recargar) |
 | 24 | En el perfil, los enlaces a start.gg y SuperMajor llevan el icono de cada sitio |
-| 26 | En Reglas, cuatro botones ordenan los personajes de mayor a menor por Tierlist, Honestidad, Dificultad o Total (empates por nombre); cada fila muestra su Total neto; ordenar no borra ediciones sin guardar y el Total sigue a lo editado |
+| 26 | En Reglas, cuatro botones ordenan los personajes de mayor a menor por Tierlist, Honestidad, Dificultad o Total (empates por nombre); otro clic en el mismo botón invierte el orden (▼/▲), como en la tabla principal; cada fila muestra su Total neto; ordenar no borra ediciones sin guardar y el Total sigue a lo editado |
 
 Nota (honestidad de Ken): la lista precargada pasó de 30 normal / 10 robón a 29 / 11 porque el staff definió a Ken como robón; `test/scoring.test.ts` cuenta eso.

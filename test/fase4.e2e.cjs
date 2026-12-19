@@ -237,13 +237,20 @@ const check = (ok, what) => { console.log((ok ? 'PASA  ' : 'FALLA ') + what); if
     const LT = { honesty: 0.5, tier: 0.15, difficulty: 0.1 };
     const val = (n, k) => k === 'total' ? Object.keys(LT).reduce((a, g) => a + LT[g] * (M[g][rules.characters[n][g]] - 1), 0) : M[k][rules.characters[n][k]];
     check(await p.locator('[data-csort]').count() === 4, 'Reglas tiene 4 botones de orden: Tierlist, Honestidad, Dificultad y Total');
+    let top0 = '';
     for (const k of ['tier', 'honesty', 'difficulty', 'total']) {
       await p.click(`[data-csort=${k}]`); await p.waitForSelector(`[data-csort=${k}][aria-pressed=true]`);
       const o = await names();
       let ok = o.length === Object.keys(rules.characters).length;
       for (let i = 1; i < o.length; i++) { const a = val(o[i - 1], k), b = val(o[i], k); if (a < b - 1e-9 || (Math.abs(a - b) < 1e-9 && o[i - 1].localeCompare(o[i]) > 0)) ok = false; }
+      if (k === 'total') top0 = o[0];
       check(ok, 'ordena de mayor a menor por ' + k + ' (empates por nombre)');
     }
+    await p.click('[data-csort=total]'); await p.waitForTimeout(300);
+    { const o = await names(); let ok = true; for (let i = 1; i < o.length; i++) { const a = val(o[i - 1], 'total'), b = val(o[i], 'total'); if (a > b + 1e-9 || (Math.abs(a - b) < 1e-9 && o[i - 1].localeCompare(o[i]) > 0)) ok = false; }
+      check(ok && (await p.locator('[data-csort=total]').innerText()).includes('▲'), 'otro clic en el mismo botón ordena de menor a mayor (▲) y otro más vuelve a mayor a menor'); }
+    await p.click('[data-csort=total]'); await p.waitForTimeout(300);
+    check((await p.locator('[data-csort=total]').innerText()).includes('▼') && (await names())[0] === top0, 'tercer clic regresa a mayor a menor');
     check(await p.locator('[data-csort=total][aria-pressed=true]').count() === 1 && await p.locator('[aria-pressed=true][data-csort]').count() === 1, 'solo el botón activo queda marcado');
     const top = (await names())[0], txt = await p.locator(`[data-character="${top}"] [data-total]`).innerText();
     check(/^[+-]\d+\.\d%$/.test(txt) && Math.abs(parseFloat(txt) - val(top, 'total') * 100) < 0.06, 'cada personaje muestra su Total neto (' + top + ' ' + txt + ')');

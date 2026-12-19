@@ -464,9 +464,9 @@ function rules() {
     <div class="mt-6 grid gap-8 sm:grid-cols-3">${groups}</div>
     <h2 class="mt-10 font-medium">Personajes</h2>
     <input id="search" class="mt-3 w-full sm:w-64" placeholder="Buscar personaje">
-    <div class="mt-3 flex flex-wrap items-center gap-2 text-sm text-zinc-400" id="char-sort">Ordenar de mayor a menor por
-      ${[["tier", "Tierlist"], ["honesty", "Honestidad"], ["difficulty", "Dificultad"], ["total", "Total"]].map(([k, t]) => `<button type="button" class="btn2" data-csort="${k}" aria-pressed="false">${t}</button>`).join("")}
-      <span class="text-xs text-zinc-500">Total = efecto neto de los 3 modificadores.</span></div>
+    <div class="mt-3 flex flex-wrap items-center gap-2 text-sm text-zinc-400" id="char-sort">Ordenar por
+      ${[["tier", "Tierlist"], ["honesty", "Honestidad"], ["difficulty", "Dificultad"], ["total", "Total"]].map(([k, t]) => `<button type="button" class="btn2" data-csort="${k}" data-label="${t}" aria-pressed="false">${t}</button>`).join("")}
+      <span class="text-xs text-zinc-500">Otro clic en el mismo botón invierte el orden. Total = efecto neto de los 3 modificadores.</span></div>
     <div class="mt-3" id="chars">${Object.entries(data.rules.characters).map(([name, c]) => `<div class="grid grid-cols-2 items-center gap-2 border-b border-zinc-800 py-2 sm:grid-cols-[1fr_6rem_9rem_9rem_4.5rem]" data-character="${esc(name)}">
       <span class="col-span-2 flex items-center gap-2 text-sm sm:col-span-1">${icon(name, "size-8")}${esc(name)} <span class="text-xs text-zinc-500">flash ${esc(c.flash)}</span></span>
       ${select(name, "tier", c.tier)}${select(name, "difficulty", c.difficulty)}${select(name, "honesty", c.honesty)}<span class="text-right text-sm tabular-nums" data-total></span></div>`).join("")}</div>
@@ -478,8 +478,9 @@ function rules() {
 
 // Orden de los personajes en Reglas. Lee lo que hay en pantalla (también lo que aún no se guarda) y solo reordena las filas,
 // así no se pierde ninguna edición. Mayor multiplicador = más beneficio; empates por nombre.
-let charSort = "";
+let charSort = "", charDir = "desc";
 async function paintCharSort(key, reorder = true) {
+  if (key && key === charSort) charDir = charDir === "desc" ? "asc" : "desc"; else if (key) charDir = "desc";
   const box = $("#chars");
   if (!box) return;
   const { LIGHT } = await import("./rating.js");
@@ -499,9 +500,13 @@ async function paintCharSort(key, reorder = true) {
     out.className = `text-right text-sm tabular-nums ${total > 0.0005 ? "text-emerald-400" : total < -0.0005 ? "text-red-400" : "text-zinc-400"}`;
     return { row, v, name: row.dataset.character };
   });
-  if (charSort && reorder) rows.sort((a, b) => b.v[charSort] - a.v[charSort] || a.name.localeCompare(b.name));
+  if (charSort && reorder) rows.sort((a, b) => (charDir === "desc" ? b.v[charSort] - a.v[charSort] : a.v[charSort] - b.v[charSort]) || a.name.localeCompare(b.name));
   rows.forEach((r) => box.append(r.row));
-  document.querySelectorAll("[data-csort]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.csort === charSort)));
+  document.querySelectorAll("[data-csort]").forEach((b) => {
+    const on = b.dataset.csort === charSort;
+    b.setAttribute("aria-pressed", String(on));
+    b.textContent = b.dataset.label + (on ? (charDir === "desc" ? " ▼" : " ▲") : "");
+  });
 }
 
 function render() {
@@ -509,7 +514,7 @@ function render() {
   const m = h.match(/^#\/player\/(\d+)$/);
   $("#view").innerHTML = h === "#/reglas" ? rules() : m ? player(Number(m[1])) : home();
   if (m) hydratePlayer(Number(m[1]));
-  if (h === "#/reglas") { charSort = ""; paintCharSort(); }
+  if (h === "#/reglas") { charSort = ""; charDir = "desc"; paintCharSort(); }
 }
 addEventListener("hashchange", () => { if (!data) return; render(); if (onHome()) loadAllSets(); });
 
