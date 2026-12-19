@@ -230,6 +230,34 @@ const check = (ok, what) => { console.log((ok ? 'PASA  ' : 'FALLA ') + what); if
     await p.locator('[data-exclude][data-on="0"]').click(); await settle();
     check(await p.locator('[data-exclude][data-on="0"]').count() === 0 && (await marcador()) === antes, 'Incluir lo regresa y el marcador vuelve a ser el de antes');
 
+    // Reglas: ordenar los personajes de mayor a menor por Tierlist, Honestidad, Dificultad o Total
+    await p.goto(U + '/#/reglas'); await p.waitForSelector('#chars [data-character]'); await settle();
+    const rules = (await api('/api/data')).rules, M = rules.multipliers;
+    const names = async () => p.$$eval('#chars [data-character]', (r) => r.map((x) => x.dataset.character));
+    const LT = { honesty: 0.5, tier: 0.15, difficulty: 0.1 };
+    const val = (n, k) => k === 'total' ? Object.keys(LT).reduce((a, g) => a + LT[g] * (M[g][rules.characters[n][g]] - 1), 0) : M[k][rules.characters[n][k]];
+    check(await p.locator('[data-csort]').count() === 4, 'Reglas tiene 4 botones de orden: Tierlist, Honestidad, Dificultad y Total');
+    for (const k of ['tier', 'honesty', 'difficulty', 'total']) {
+      await p.click(`[data-csort=${k}]`); await p.waitForSelector(`[data-csort=${k}][aria-pressed=true]`);
+      const o = await names();
+      let ok = o.length === Object.keys(rules.characters).length;
+      for (let i = 1; i < o.length; i++) { const a = val(o[i - 1], k), b = val(o[i], k); if (a < b - 1e-9 || (Math.abs(a - b) < 1e-9 && o[i - 1].localeCompare(o[i]) > 0)) ok = false; }
+      check(ok, 'ordena de mayor a menor por ' + k + ' (empates por nombre)');
+    }
+    check(await p.locator('[data-csort=total][aria-pressed=true]').count() === 1 && await p.locator('[aria-pressed=true][data-csort]').count() === 1, 'solo el botón activo queda marcado');
+    const top = (await names())[0], txt = await p.locator(`[data-character="${top}"] [data-total]`).innerText();
+    check(/^[+-]\d+\.\d%$/.test(txt) && Math.abs(parseFloat(txt) - val(top, 'total') * 100) < 0.06, 'cada personaje muestra su Total neto (' + top + ' ' + txt + ')');
+    // Editar sin guardar no se pierde al ordenar, y el Total sigue a lo editado
+    const ult = (await names()).at(-1);
+    const totAntes = await p.locator(`[data-character="${ult}"] [data-total]`).innerText();
+    await p.selectOption(`[data-character="${ult}"] [data-field=honesty]`, 'muy_honesto');
+    await p.waitForTimeout(300);
+    const totDespues = await p.locator(`[data-character="${ult}"] [data-total]`).innerText();
+    await p.click('[data-csort=honesty]'); await p.waitForSelector('[data-csort=honesty][aria-pressed=true]');
+    check(await p.locator(`[data-character="${ult}"] [data-field=honesty]`).inputValue() === 'muy_honesto', 'ordenar no borra lo editado sin guardar');
+    check(totDespues !== totAntes, 'el Total del personaje cambia al editar su honestidad');
+    check(await p.locator('#chars [data-character]').first().locator('[data-field=honesty]').inputValue() === 'muy_honesto', 'y al ordenar por Honestidad queda arriba el más honesto, incluido lo editado');
+
     await p.goto(U + '/#/'); await p.waitForSelector('#ranking');
     if (process.env.SHOTS) { await settle(); await p.screenshot({ path: process.env.SHOTS + '/fase4.png' }); }
 
