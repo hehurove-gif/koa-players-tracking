@@ -318,7 +318,7 @@ function player(id) {
     </dl>
     ${glossary()}
     <form id="edit" data-id="${id}" class="mt-6 grid gap-3 sm:grid-cols-[1fr_1.5fr_auto] sm:items-end">
-      <label class="grid gap-1 text-xs text-zinc-500">Main<select name="main">${charOptions(p.main, "Sin main")}</select></label>
+      <label class="grid gap-1 text-xs text-zinc-500">${p.main_auto ? "Main (detectado en start.gg)" : "Main"}<select name="main">${charOptions(p.main, "Automático")}</select></label>
       <label class="grid gap-1 text-xs text-zinc-500">Link de SuperMajor (opcional)<input name="supermajor_url" value="${esc(p.supermajor_url)}" placeholder="https://supermajor.gg/..."></label>
       <button class="btn2">Guardar</button>
     </form>
@@ -587,7 +587,7 @@ document.addEventListener("dblclick", (e) => {
   const p = data.players.find((x) => x.id === id);
   if (!p) return;
   const chars = Object.keys(data.rules.characters).sort((a, b) => a.localeCompare(b, "es"));
-  const opts = k === "main" ? [["", "(sin personaje)"], ...chars.map((c) => [c, c])]
+  const opts = k === "main" ? [["", "(automático)"], ...chars.map((c) => [c, c])]
     : Object.keys(data.rules.multipliers[k]).map((v) => [v, k === "tier" ? v : LABEL[v] ?? v]);
   const cur = k === "main" ? p.main ?? "" : data.rules.characters[p.main][k];
   td.innerHTML = `<select class="w-full" data-editing="${k}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;

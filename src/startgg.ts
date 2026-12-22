@@ -170,6 +170,53 @@ export async function fetchSets(token: string, userId: string, startPage: number
   return { sets, nextPage: startPage + maxPages, playerId };
 }
 
+// Nombres de start.gg que no coinciden con los de las reglas. Los personajes "eco" cuentan como su original.
+const ALIAS: Record<string, string> = {
+  pyramythra: "aegispyramythra", aegis: "aegispyramythra", rosalina: "rosalinaluma",
+  simon: "richter", simonbelmont: "richter", darkpit: "pit", darksamus: "samus", daisy: "peach",
+};
+const key = (name: string) => name.normalize("NFD").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+type MainData = { user: { player?: { id: number; sets: { nodes: ({
+  slots: ({ entrant: { id: number; participants: ({ player: { id: number } | null } | null)[] | null } | null } | null)[] | null;
+  games: ({ selections: ({ selectionValue: number | null; entrant: { id: number } | null } | null)[] | null } | null)[] | null;
+} | null)[] | null } | null } | null } | null };
+
+/**
+ * Personaje que más jugó el player en sus sets 1v1 recientes, según lo que reportó cada torneo por partida.
+ * `names` son los personajes de las reglas. Devuelve null si hay menos de 2 partidas con personaje reportado.
+ * Va aparte de fetchSets para no pasar el límite de complejidad de start.gg ni romper el ranking si falla.
+ */
+export async function fetchMain(token: string, userId: string, names: string[], f: Fetcher): Promise<string | null> {
+  const used = new Map<number, number>(); // en orden de más reciente a más antiguo: así gana el reciente en un empate
+  for (let page = 1; page <= 3; page++) {
+    const data = await gql<MainData>(token, `query MainSets($id: ID!, $page: Int!) {
+      user(id: $id) { player { id sets(page: $page, perPage: 12) { nodes {
+        slots { entrant { id participants { player { id } } } }
+        games { selections { selectionValue entrant { id } } }
+      } } } }
+    }`, { id: userId, page }, f);
+    const player = data.user?.player;
+    const nodes = player?.sets?.nodes ?? [];
+    for (const n of nodes) {
+      const mine = n?.slots?.find((s) => s?.entrant?.participants?.length === 1 && s.entrant.participants[0]?.player?.id === player!.id)?.entrant?.id;
+      if (mine == null) continue;
+      for (const g of n!.games ?? []) for (const s of g?.selections ?? [])
+        if (s?.entrant?.id === mine && s.selectionValue != null) used.set(s.selectionValue, (used.get(s.selectionValue) ?? 0) + 1);
+    }
+    if (nodes.length < 12) break;
+  }
+  if (!used.size) return null;
+  const data = await gql<{ videogame: { characters: { id: number; name: string }[] | null } | null }>(
+    token, `query Characters { videogame(id: ${ULTIMATE}) { characters { id name } } }`, {}, f);
+  const known = new Map(names.map((n) => [key(n), n]));
+  const byId = new Map((data.videogame?.characters ?? []).map((c) => [c.id, known.get(ALIAS[key(c.name)] ?? key(c.name))]));
+  const totals = new Map<string, number>();
+  for (const [id, games] of used) { const name = byId.get(id); if (name) totals.set(name, (totals.get(name) ?? 0) + games); }
+  const [best] = [...totals].sort((a, b) => b[1] - a[1]);
+  return best && best[1] >= 2 ? best[0] : null;
+}
+
 type TournamentPage = { pageInfo: { totalPages: number }; nodes: ({ events: ({ id: number } | null)[] | null } | null)[] | null } | null;
 
 /**

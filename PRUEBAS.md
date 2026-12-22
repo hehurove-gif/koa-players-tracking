@@ -142,3 +142,21 @@ node test/fase5.e2e.cjs
 | 4 | Pegada con Ctrl+V y enviada con Enter, entra |
 | 5 | Al salir, el campo vuelve vacío y oculto |
 | 6 | El login no se desborda en celular |
+
+## Fase 6
+
+Main automático con los personajes que cada torneo reporta por partida en start.gg, y editable por el staff. Primero los planes de Fase 1 a 5, sin cambios. Después:
+
+```bash
+node test/fase6.e2e.cjs
+```
+
+| # | Qué se prueba |
+|---|---|
+| 1 | Al agregar un player toma el personaje más usado en sus sets recientes (no cuenta al rival ni "Random") |
+| 2 | Los mains precargados o puestos por el staff nunca se sobrescriben |
+| 3 | El perfil avisa cuando el main fue detectado; guardar sin cambiarlo lo deja automático |
+| 4 | Actualizar sigue al personaje nuevo; los personajes eco cuentan como su original |
+| 5 | Elegir "Automático" vuelve a detectarlo |
+| 6 | Sin reportes no borra ni inventa main (mínimo 2 partidas) |
+| 7 | Si falla la consulta de personajes, el player se agrega igual |

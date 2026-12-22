@@ -2,7 +2,7 @@ import { Hono, type Context } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { ensureSchema, getRulesets, saveResults, syncEventMeta, syncKoaEvents, syncSets } from "./db";
 import { merit, mexicoDate, multiplier, points, rulesFor, spr, type Rules } from "./scoring";
-import { fetchPlayerId, fetchResults, findUser, parseUserSlug, ULTIMATE, SINGLES, type Fetcher } from "./startgg";
+import { fetchMain, fetchPlayerId, fetchResults, findUser, parseUserSlug, ULTIMATE, SINGLES, type Fetcher } from "./startgg";
 
 type Env = { DB: D1Database; ASSETS: Fetcher_; BASE_PATH?: string; STARTGG_OWNER_ID?: string; STAFF_PASSWORD?: string; STARTGG_TOKEN?: string; STARTGG_URL?: string };
 type Fetcher_ = { fetch: (request: Request) => Promise<Response> };
@@ -24,6 +24,18 @@ async function syncPlayer(env: Env & { STARTGG_TOKEN: string }, p: PlayerRow, pa
   await saveResults(env.DB, p.id, rows);
   // El ID se guarda al final: si algo falló antes, sigue pendiente y se reintenta completo.
   if (isPending(p)) await env.DB.prepare(`UPDATE players SET startgg_user_id = ? WHERE id = ?`).bind(userId, p.id).run();
+  await syncMain(env, p.id, userId);
+}
+
+/** Pone el main detectado en start.gg. Nunca pisa uno que puso el staff (main_auto = 0). Si falla, no detiene la sincronización. */
+async function syncMain(env: Env & { STARTGG_TOKEN: string }, id: number, userId: string) {
+  try {
+    const p = await env.DB.prepare(`SELECT main, main_auto FROM players WHERE id = ?`).bind(id).first<{ main: string | null; main_auto: number }>();
+    if (!p || (p.main && !p.main_auto)) return;
+    const rules = rulesFor(await getRulesets(env.DB), mexicoDate(Date.now() / 1000));
+    const main = await fetchMain(env.STARTGG_TOKEN, userId, Object.keys(rules.characters), fetcher(env));
+    if (main) await env.DB.prepare(`UPDATE players SET main = ?1, main_auto = 1 WHERE id = ?2 AND (main IS NULL OR main_auto = 1)`).bind(main, id).run();
+  } catch (e) { console.error(`main de ${id}: ${(e as Error).message}`); }
 }
 
 async function sign(secret: string, value: string) {
@@ -64,7 +76,7 @@ app.use("/api/*", async (c, next) => {
   await next();
 });
 
-type PlayerRow = { id: number; startgg_user_id: string; slug: string; tag: string; supermajor_url: string | null; main: string | null; last_synced_at: number; contender: number; sg_player_id: string | null };
+type PlayerRow = { id: number; startgg_user_id: string; slug: string; tag: string; supermajor_url: string | null; main: string | null; main_auto: number; last_synced_at: number; contender: number; sg_player_id: string | null };
 async function refreshKoa(env: Env) {
   if (!env.STARTGG_TOKEN || !env.STARTGG_OWNER_ID) return;
   // Si start.gg falla, el resto de la app sigue; se reintenta en la siguiente visita o corrida.
@@ -157,6 +169,7 @@ app.post("/api/players", async (c) => {
     const rows = await fetchResults(token, user.id, FULL_PAGES, fetcher(c.env));
     const ins = await c.env.DB.prepare(`INSERT INTO players (startgg_user_id, slug, tag, contender) VALUES (?,?,?,?) RETURNING id`).bind(user.id, slug, user.tag, contender === true ? 1 : 0).first<{ id: number }>();
     await saveResults(c.env.DB, ins!.id, rows);
+    await syncMain({ ...c.env, STARTGG_TOKEN: token }, ins!.id, user.id);
     // Enseguida baja la primera tanda de sets (primero el historial contra el roster). Si falla, no se pierde el player:
     // la pantalla sigue pidiendo tandas y el cron termina el resto.
     let done = false;
@@ -218,7 +231,7 @@ app.patch("/api/players/:id", async (c) => {
   const b = await c.req.json<{ main?: string | null; supermajor_url?: string | null }>();
   const link = b.supermajor_url?.trim() || null;
   if (link && !/^https:\/\/(www\.)?supermajor\.gg\//i.test(link)) return fail(c, 400, "El link debe ser de supermajor.gg");
-  const res = await c.env.DB.prepare(`UPDATE players SET main = ?, supermajor_url = ? WHERE id = ?`).bind(b.main || null, link, c.req.param("id")).run();
+  const res = await c.env.DB.prepare(`UPDATE players SET main_auto = CASE WHEN main IS ?1 THEN main_auto ELSE 0 END, main = ?1, supermajor_url = ?2 WHERE id = ?3`).bind(b.main || null, link, c.req.param("id")).run();
   return res.meta.changes ? c.json({ ok: true }) : fail(c, 404, "Ese player no existe");
 });
 

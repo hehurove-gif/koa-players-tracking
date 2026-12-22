@@ -16,7 +16,7 @@ export async function ensureSchema(db: D1Database) {
   }
   const mark = await db.prepare(`INSERT OR IGNORE INTO meta VALUES ('sets_online_dq_v2', 1)`).run();
   if (mark.meta.changes) await db.prepare(`UPDATE sets_sync SET next_page = 1`).run();
-  for (const [name, type] of [["contender", "INTEGER NOT NULL DEFAULT 0"], ["sg_player_id", "TEXT"]]) {
+  for (const [name, type] of [["contender", "INTEGER NOT NULL DEFAULT 0"], ["sg_player_id", "TEXT"], ["main_auto", "INTEGER NOT NULL DEFAULT 0"]]) {
     if (results.some((c) => c.name === name)) continue;
     await db.prepare(`ALTER TABLE players ADD COLUMN ${name} ${type}`).run()
       .catch((e: Error) => { if (!/duplicate column/i.test(e.message)) throw e; });
