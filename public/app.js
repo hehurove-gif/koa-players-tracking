@@ -518,12 +518,19 @@ function render() {
 }
 addEventListener("hashchange", () => { if (!data) return; render(); if (onHome()) loadAllSets(); });
 
+function showPassword(on) {
+  $("#password").type = on ? "text" : "password";
+  $("#eye").setAttribute("aria-pressed", String(on));
+  $("#eye").setAttribute("aria-label", on ? "Ocultar contraseña" : "Mostrar contraseña");
+}
+$("#eye").addEventListener("click", () => showPassword($("#password").type === "password"));
+
 document.addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = e.target, btn = e.submitter;
   if (btn) btn.disabled = true;
   if (f.id === "login-form") {
-    try { await api("/login", "POST", { password: $("#password").value }); $("#password").value = ""; await load(); } catch (err) { toast(err.message); }
+    try { await api("/login", "POST", { password: $("#password").value }); $("#password").value = ""; showPassword(false); await load(); } catch (err) { toast(err.message); }
   } else if (f.id === "add") {
     toast("Bajando su historial de start.gg...");
     await act(async () => { const r = await api("/players", "POST", { url: $("#url").value, contender: $("#add-as").value === "1" }); location.hash = `#/player/${r.id}`; }, "Player agregado");

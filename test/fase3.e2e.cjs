@@ -40,7 +40,7 @@ const check = (ok, what) => { console.log((ok ? 'PASA  ' : 'FALLA ') + what); if
     const rows = (box) => p.locator(`#${box} [data-row]`).evaluateAll(es => es.map(e => e.dataset.row));
     const settle = () => p.waitForTimeout(1500);
     await p.goto(U);
-    await p.fill('#password', 'prueba123'); await p.click('#login-form button');
+    await p.fill('#password', 'prueba123'); await p.click('#login-form .btn');
     let d;
     for (let i = 0; i < 90; i++) {
       d = await api();

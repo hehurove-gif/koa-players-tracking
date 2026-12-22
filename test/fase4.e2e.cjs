@@ -66,7 +66,7 @@ const check = (ok, what) => { console.log((ok ? 'PASA  ' : 'FALLA ') + what); if
     const cellOf = (tag, c) => p.locator(`[data-row="${tag}"] [data-cell="${c}"]`).first().innerText();
     const settle = () => p.waitForTimeout(1200);
     await p.goto(U);
-    await p.fill('#password', 'prueba123'); await p.click('#login-form button');
+    await p.fill('#password', 'prueba123'); await p.click('#login-form .btn');
     let d;
     for (let i = 0; i < 90; i++) {
       d = await api('/api/data');

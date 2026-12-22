@@ -123,3 +123,22 @@ node test/fase4.e2e.cjs
 | 26 | En Reglas, cuatro botones ordenan los personajes de mayor a menor por Tierlist, Honestidad, Dificultad o Total (empates por nombre); otro clic en el mismo botón invierte el orden (▼/▲), como en la tabla principal; cada fila muestra su Total neto; ordenar no borra ediciones sin guardar y el Total sigue a lo editado |
 
 Nota (honestidad de Ken): la lista precargada pasó de 30 normal / 10 robón a 29 / 11 porque el staff definió a Ken como robón; `test/scoring.test.ts` cuenta eso.
+
+## Fase 5
+
+Login: contraseña pegada y ojito para verla. Primero los planes de Fase 1 a 4, sin cambios. Después:
+
+```bash
+node test/fase5.e2e.cjs
+```
+
+**Ajuste a planes anteriores:** en Fase 1 a 4 el clic de login ahora apunta a `#login-form .btn` (Entrar), porque el formulario tiene un segundo botón (el ojito). Lo que se prueba no cambia.
+
+| # | Qué se prueba |
+|---|---|
+| 1 | Entra aunque la contraseña traiga espacios o saltos de línea al inicio o final, o caracteres invisibles |
+| 2 | Una contraseña distinta (mayúsculas, espacio en medio, vacía) se sigue rechazando |
+| 3 | El ojito muestra y oculta la contraseña |
+| 4 | Pegada con Ctrl+V y enviada con Enter, entra |
+| 5 | Al salir, el campo vuelve vacío y oculto |
+| 6 | El login no se desborda en celular |

@@ -24,6 +24,7 @@
   button:disabled { @apply cursor-wait opacity-50; }
 }
 @layer components {
+  #password::-ms-reveal { display: none; }
   .btn { @apply rounded-md bg-ember px-3 py-1.5 text-sm font-semibold text-zinc-950 hover:brightness-110; }
   .btn2 { @apply rounded-md border border-zinc-700 px-3 py-1.5 text-sm text-zinc-200 hover:bg-zinc-800; }
 }

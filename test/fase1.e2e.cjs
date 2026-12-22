@@ -31,9 +31,9 @@ const check = (ok, what) => { console.log((ok ? 'PASA  ' : 'FALLA ') + what); if
     check((await fetch(U + '/api/data', {headers:{cookie:'session=9999999999999.falsa'}})).status === 401, 'una cookie falsificada no entra');
     await p.goto(U);
     check(await has('Contraseña del staff'), 'se muestra el login');
-    await p.fill('#password', 'mala'); await p.click('#login-form button');
+    await p.fill('#password', 'mala'); await p.click('#login-form .btn');
     check(await has('Contraseña incorrecta'), 'contraseña mala se rechaza');
-    await p.fill('#password', 'prueba123'); await p.click('#login-form button');
+    await p.fill('#password', 'prueba123'); await p.click('#login-form .btn');
     const roster = require(repo + '/src/roster.json');
     check(await has(roster[0].tag), 'contraseña buena entra y ya está el roster de KOA');
     let seeded;
@@ -135,7 +135,7 @@ const check = (ok, what) => { console.log((ok ? 'PASA  ' : 'FALLA ') + what); if
     p.on('response', res => { if (res.status() === 404) bad.push(res.url()); });
     await p.goto(B + '/');
     check(await has('Contraseña del staff'), 'el login carga bajo /esports/tracker/');
-    await p.fill('#password', 'prueba123'); await p.click('#login-form button');
+    await p.fill('#password', 'prueba123'); await p.click('#login-form .btn');
     check(await has('Agregar player') || await p.locator('#add').isVisible(), 'se puede entrar bajo /esports/tracker/');
     const ck = (await p.context().cookies(B + '/')).find(c => c.name === 'session');
     check(ck && ck.path === '/esports/tracker', 'la cookie de sesión no se manda al resto de la web');

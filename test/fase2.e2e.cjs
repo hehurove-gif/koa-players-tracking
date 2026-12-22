@@ -53,7 +53,7 @@ const check = (ok, what) => { console.log((ok ? 'PASA  ' : 'FALLA ') + what); if
     const set_ = async (sel, v) => { await p.fill(sel, v); await p.locator(sel).dispatchEvent('change'); };
     const tags = (kind) => p.locator(`[data-${kind}]`).evaluateAll((es, k) => es.map(e => e.dataset[k]).sort().join(), kind);
     await p.goto(U);
-    await p.fill('#password', 'prueba123'); await p.click('#login-form button');
+    await p.fill('#password', 'prueba123'); await p.click('#login-form .btn');
     let players = [];
     for (let i = 0; i < 60; i++) {
       players = (await p.evaluate(() => fetch('/api/data').then(r => r.ok ? r.json() : { players: [] }))).players;

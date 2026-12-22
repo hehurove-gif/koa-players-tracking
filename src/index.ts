@@ -38,13 +38,15 @@ function same(a: string, b: string) {
   for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return d === 0;
 }
+// Al copiar y pegar se cuelan espacios, saltos de línea o caracteres invisibles (p. ej. U+200B) que no se ven en el campo.
+const clean = (s: string) => s.replace(/\p{Cf}/gu, "").trim();
 const fail = (c: Context, status: 400 | 401 | 404 | 409 | 502 | 503, error: string) => c.json({ error }, status);
 
 app.post("/api/login", async (c) => {
   const secret = c.env.STAFF_PASSWORD;
   if (!secret) return fail(c, 503, "Falta configurar el secret STAFF_PASSWORD");
   const { password } = await c.req.json<{ password?: string }>().catch(() => ({ password: "" }));
-  if (!same(await sign(secret, String(password ?? "")), await sign(secret, secret))) return fail(c, 401, "Contraseña incorrecta");
+  if (!same(await sign(secret, clean(String(password ?? ""))), await sign(secret, clean(secret)))) return fail(c, 401, "Contraseña incorrecta");
   const exp = String(Date.now() + SESSION_DAYS * 864e5);
   setCookie(c, "session", `${exp}.${await sign(secret, "session:" + exp)}`, {
     httpOnly: true, secure: new URL(c.req.url).protocol === "https:", sameSite: "Strict", path: c.env.BASE_PATH || "/", maxAge: SESSION_DAYS * 86400,
