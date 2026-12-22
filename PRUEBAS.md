@@ -160,3 +160,19 @@ node test/fase6.e2e.cjs
 | 5 | Elegir "Automático" vuelve a detectarlo |
 | 6 | Sin reportes no borra ni inventa main (mínimo 2 partidas) |
 | 7 | Si falla la consulta de personajes, el player se agrega igual |
+
+## Fase 7
+
+Indicador de carga en los botones de envío y esqueletos mientras llegan los datos. Primero los planes de Fase 1 a 6, sin cambios. Después:
+
+```bash
+node test/fase7.e2e.cjs
+```
+
+| # | Qué se prueba |
+|---|---|
+| 1 | El botón de entrar muestra un indicador mientras carga y vuelve a la normalidad si la contraseña es mala |
+| 2 | Tras la contraseña aparece el esqueleto de la página |
+| 3 | Mientras faltan los sets, la tabla es un esqueleto y no se ve ningún dato a medias |
+| 4 | El esqueleto desaparece al llegar los datos y no se desborda en celular |
+| 5 | Si fallan los sets, no se queda cargando: muestra la tabla y el aviso |

@@ -111,6 +111,11 @@ async function api(path, method = "GET", body) {
 }
 
 function showLogin() { $("#app").classList.add("hidden"); $("#login").classList.remove("hidden"); }
+function showSkeleton() {
+  $("#login").classList.add("hidden");
+  $("#app").classList.remove("hidden");
+  $("#view").innerHTML = pageSkeleton();
+}
 async function load() {
   data = await api("/data");
   $("#login").classList.add("hidden");
@@ -153,7 +158,17 @@ const sizeFilter = () => `<label class="flex items-center gap-2 text-sm text-zin
   <input id="min" type="number" min="0" class="w-20" value="${minEntrants}"></label>
   <label class="flex items-center gap-2 text-sm text-zinc-400"><input id="koa-only" type="checkbox" ${koaOnly ? "checked" : ""}> Solo torneos KOA</label>`;
 
+// Esqueletos de carga: ocupan el lugar de lo que todavía no llega, para no enseñar datos a medias.
+const bar = (cls) => `<span class="block animate-pulse rounded bg-zinc-800 motion-reduce:animate-none ${cls}"></span>`;
+const tableSkeleton = () => `<div class="skeleton mt-4 rounded-md border border-zinc-800" role="status">
+  <span class="sr-only">Cargando ranking</span>
+  ${bar("h-9 w-full")}
+  ${`<div class="flex items-center gap-4 border-t border-zinc-800 px-3 py-3">${bar("size-6 shrink-0")}${bar("h-4 w-32")}${bar("hidden h-4 flex-1 sm:block")}${bar("ml-auto h-4 w-16")}</div>`.repeat(8)}</div>`;
+const pageSkeleton = () => `<div aria-busy="true">${bar("h-9 w-72 max-w-full")}${bar("mt-5 h-8 w-96 max-w-full")}${bar("mt-3 h-8 w-64 max-w-full")}${tableSkeleton()}</div>`;
+
 function tableArea() {
+  // Sin los sets no hay Puntos estándar ni el orden definitivo: mientras llegan se muestra el esqueleto.
+  if (data.players.length && !setsData && !setsFailed) return tableSkeleton();
   const rt = ratings();
   const stats = data.players.map((p) => {
     const rs = data.results.filter((r) => r.player_id === p.id && counts(r));
@@ -528,9 +543,9 @@ $("#eye").addEventListener("click", () => showPassword($("#password").type === "
 document.addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = e.target, btn = e.submitter;
-  if (btn) btn.disabled = true;
+  if (btn) { btn.disabled = true; btn.setAttribute("aria-busy", "true"); }
   if (f.id === "login-form") {
-    try { await api("/login", "POST", { password: $("#password").value }); $("#password").value = ""; showPassword(false); await load(); } catch (err) { toast(err.message); }
+    try { await api("/login", "POST", { password: $("#password").value }); $("#password").value = ""; showPassword(false); showSkeleton(); await load(); } catch (err) { showLogin(); toast(err.message); }
   } else if (f.id === "add") {
     toast("Bajando su historial de start.gg...");
     await act(async () => { const r = await api("/players", "POST", { url: $("#url").value, contender: $("#add-as").value === "1" }); location.hash = `#/player/${r.id}`; }, "Player agregado");
@@ -546,7 +561,7 @@ document.addEventListener("submit", async (e) => {
       await act(() => api("/rules", "PUT", { rules: next, mode }), "Reglas guardadas");
     }
   }
-  if (btn) btn.disabled = false;
+  if (btn) { btn.disabled = false; btn.removeAttribute("aria-busy"); }
 });
 
 document.addEventListener("change", (e) => {
@@ -648,4 +663,5 @@ document.addEventListener("click", async (e) => {
   }
 });
 
+showSkeleton();
 load().catch((e) => { showLogin(); if (e.message !== "Inicia sesión") toast(e.message); });
