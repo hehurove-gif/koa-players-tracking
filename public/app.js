@@ -527,8 +527,9 @@ async function paintCharSort(key, reorder = true) {
 function render() {
   const h = location.hash;
   const m = h.match(/^#\/player\/(\d+)$/);
-  $("#view").innerHTML = h === "#/reglas" ? rules() : m ? player(Number(m[1])) : home();
+  $("#view").innerHTML = h === "#/asistencia" ? attendancePage() : h === "#/reglas" ? rules() : m ? player(Number(m[1])) : home();
   if (m) hydratePlayer(Number(m[1]));
+  if (h === "#/asistencia") loadAttendance();
   if (h === "#/reglas") { charSort = ""; charDir = "desc"; paintCharSort(); }
 }
 addEventListener("hashchange", () => { if (!data) return; render(); if (onHome()) loadAllSets(); });
@@ -546,6 +547,8 @@ document.addEventListener("submit", async (e) => {
   if (btn) { btn.disabled = true; btn.setAttribute("aria-busy", "true"); }
   if (f.id === "login-form") {
     try { await api("/login", "POST", { password: $("#password").value }); $("#password").value = ""; showPassword(false); showSkeleton(); await load(); } catch (err) { showLogin(); toast(err.message); }
+  } else if (f.id === "att-import") {
+    await importAttendance();
   } else if (f.id === "add") {
     toast("Bajando su historial de start.gg...");
     await act(async () => { const r = await api("/players", "POST", { url: $("#url").value, contender: $("#add-as").value === "1" }); location.hash = `#/player/${r.id}`; }, "Player agregado");

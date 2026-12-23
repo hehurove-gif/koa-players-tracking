@@ -176,3 +176,23 @@ node test/fase7.e2e.cjs
 | 3 | Mientras faltan los sets, la tabla es un esqueleto y no se ve ningún dato a medias |
 | 4 | El esqueleto desaparece al llegar los datos y no se desborda en celular |
 | 5 | Si fallan los sets, no se queda cargando: muestra la tabla y el aviso |
+
+## Fase 8
+
+Sección Asistencia: importar el CSV de asistentes de start.gg y ver quién vuelve. Primero los planes de Fase 1 a 7, sin cambios. Después:
+
+```bash
+npm test                      # incluye test/loyalty.test.ts
+node test/fase8.e2e.cjs
+```
+
+| # | Qué se prueba |
+|---|---|
+| 1 | La asistencia pide sesión |
+| 2 | Detecta las columnas de gamertag y referido, y muestra una vista previa antes de guardar |
+| 3 | Solo se envían gamertag y referido; los correos del archivo no salen del navegador |
+| 4 | Reconoce a la misma persona entre torneos; cuenta torneos, seguidos y quién ha vuelto |
+| 5 | Volver a subir el mismo torneo (nombre y fecha) lo reemplaza |
+| 6 | Desmarcar a quien no llegó, borrar un torneo y buscar una persona |
+| 7 | Rechaza .xlsx y fechas inválidas; lee un CSV regrabado por Excel; el HTML de un tag se muestra como texto |
+| 8 | Sin scroll horizontal en celular |

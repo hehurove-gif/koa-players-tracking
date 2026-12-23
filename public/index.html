@@ -8,6 +8,8 @@
   <link rel="icon" href="assets/favicon.png" type="image/png">
   <link rel="stylesheet" href="styles.css">
   <script src="vendor/chart.umd.js" defer></script>
+  <script src="vendor/papaparse.min.js" defer></script>
+  <script src="attendance.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -28,10 +30,11 @@
     </form>
   </div>
   <div id="app" class="mx-auto hidden max-w-5xl px-4 pb-16">
-    <header class="flex items-center gap-4 border-b border-zinc-800 py-4">
+    <header class="flex flex-wrap items-center gap-4 border-b border-zinc-800 py-4">
       <a href="#/" class="flex items-center gap-3"><img src="assets/logo.webp" alt="KOA" class="h-9 w-auto"><span class="font-display text-xl font-semibold uppercase tracking-wide">Players Tracking</span></a>
-      <nav class="ml-auto flex items-center gap-4 text-sm text-zinc-400">
+      <nav class="ml-auto flex flex-wrap items-center justify-end gap-x-4 gap-y-1 text-sm text-zinc-400">
         <a href="#/" class="hover:text-zinc-100">Players</a>
+        <a href="#/asistencia" class="hover:text-zinc-100">Asistencia</a>
         <a href="#/reglas" class="hover:text-zinc-100">Reglas</a>
         <a href="/esports/" id="back" class="hidden hover:text-zinc-100">Web de eSports</a>
         <button id="logout" class="hover:text-zinc-100">Salir</button>

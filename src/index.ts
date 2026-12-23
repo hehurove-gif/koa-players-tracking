@@ -1,5 +1,6 @@
 import { Hono, type Context } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
+import { attendance } from "./attendance";
 import { ensureSchema, getRulesets, saveResults, syncEventMeta, syncKoaEvents, syncSets } from "./db";
 import { merit, mexicoDate, multiplier, points, rulesFor, spr, type Rules } from "./scoring";
 import { fetchMain, fetchPlayerId, fetchResults, findUser, parseUserSlug, ULTIMATE, SINGLES, type Fetcher } from "./startgg";
@@ -75,6 +76,8 @@ app.use("/api/*", async (c, next) => {
   await ensureSchema(c.env.DB);
   await next();
 });
+
+app.route("/api/attendance", attendance);
 
 type PlayerRow = { id: number; startgg_user_id: string; slug: string; tag: string; supermajor_url: string | null; main: string | null; main_auto: number; last_synced_at: number; contender: number; sg_player_id: string | null };
 async function refreshKoa(env: Env) {

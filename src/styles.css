@@ -1,6 +1,7 @@
 @import "tailwindcss" source(none);
 @source "../public/index.html";
 @source "../public/app.js";
+@source "../public/attendance.js";
 
 @theme {
   --font-sans: "Inter", system-ui, sans-serif;
