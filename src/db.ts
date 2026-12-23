@@ -48,6 +48,7 @@ async function createSchema(db: D1Database) {
     db.prepare(`CREATE TABLE IF NOT EXISTS att_events (id INTEGER PRIMARY KEY, name TEXT NOT NULL, date TEXT NOT NULL, UNIQUE (name, date))`),
     db.prepare(`CREATE TABLE IF NOT EXISTS attendance (event_id INTEGER NOT NULL, person TEXT NOT NULL, tag TEXT NOT NULL,
       referrer TEXT NOT NULL DEFAULT '', attended INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (event_id, person))`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS att_alias (alias TEXT PRIMARY KEY, person TEXT NOT NULL)`),
     db.prepare(`CREATE TABLE IF NOT EXISTS rulesets (effective_from TEXT PRIMARY KEY, data TEXT NOT NULL)`),
     db.prepare(`INSERT INTO rulesets SELECT '0000-01-01', ?1 WHERE NOT EXISTS (SELECT 1 FROM rulesets)`)
       .bind(JSON.stringify(defaults)),

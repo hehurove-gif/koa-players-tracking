@@ -5,7 +5,9 @@ Seguimiento de los players de KOA eSports para el staff. Baja sus torneos de sin
 - **SPR**: rondas por encima o por debajo de su seed.
 - **Mérito**: el SPR ajustado por tier, dificultad y honestidad del personaje. Positivo se multiplica, negativo se divide.
 
-Cloudflare Workers + D1, Hono y Tailwind.
+Además, en **Asistencia** se importa el CSV de asistentes de start.gg (admin del torneo, Attendees, Export) para dar puntos de fidelidad y de referidos. Solo se guardan el gamertag y la respuesta de referido.
+
+Cloudflare Workers + D1, Hono y Tailwind. El CSV se lee con PapaParse (MIT).
 
 ## Publicar en Cloudflare
 

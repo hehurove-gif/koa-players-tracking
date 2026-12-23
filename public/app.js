@@ -549,6 +549,10 @@ document.addEventListener("submit", async (e) => {
     try { await api("/login", "POST", { password: $("#password").value }); $("#password").value = ""; showPassword(false); showSkeleton(); await load(); } catch (err) { showLogin(); toast(err.message); }
   } else if (f.id === "att-import") {
     await importAttendance();
+  } else if (f.id === "att-config") {
+    await saveAttConfig(f);
+  } else if (f.id === "att-alias") {
+    await saveAttAlias(f);
   } else if (f.id === "add") {
     toast("Bajando su historial de start.gg...");
     await act(async () => { const r = await api("/players", "POST", { url: $("#url").value, contender: $("#add-as").value === "1" }); location.hash = `#/player/${r.id}`; }, "Player agregado");

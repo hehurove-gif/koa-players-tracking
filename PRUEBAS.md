@@ -196,3 +196,21 @@ node test/fase8.e2e.cjs
 | 6 | Desmarcar a quien no llegó, borrar un torneo y buscar una persona |
 | 7 | Rechaza .xlsx y fechas inválidas; lee un CSV regrabado por Excel; el HTML de un tag se muestra como texto |
 | 8 | Sin scroll horizontal en celular |
+
+## Fase 9
+
+Fidelidad: puntos por torneo y por temporada, evaluación mensual, referidos y unir nombres. Primero los planes de Fase 1 a 8, sin cambios. Después:
+
+```bash
+npm test
+node test/fase9.e2e.cjs
+```
+
+| # | Qué se prueba |
+|---|---|
+| 1 | Por torneo 10 puntos y 5 extra desde la segunda vez (provisionales, editables) |
+| 2 | Referidos: 5 por voto; 3 al primer invitador cada vez que su invitado vuelve; ni "Ninguno" ni el autovoto suman |
+| 3 | Periodo por mes, temporada o todo; el historial completo decide quién es nuevo |
+| 4 | Guardar puntos y fechas de temporada, se conservan al recargar; el API rechaza valores inválidos |
+| 5 | Unir y separar nombres de la misma persona, sin contar doble |
+| 6 | Sin scroll horizontal en celular |
